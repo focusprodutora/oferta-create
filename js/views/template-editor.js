@@ -229,6 +229,8 @@
     );
 
     function fillForm() {
+      // mesmo modo CORS da exportação, para o cache do navegador não "contaminar" o canvas
+      if (!ctx.imageUrl.startsWith("blob:")) img.crossOrigin = "anonymous";
       img.src = ctx.imageUrl;
       nameInput.value = ctx.template ? ctx.template.nome : "";
       view.querySelectorAll("[data-color]").forEach((input) => {

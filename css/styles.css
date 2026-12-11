@@ -302,3 +302,58 @@ select.input, .field select { padding-right: 8px; }
 .link-row { display: flex; gap: 10px; }
 .link-row .input { flex: 1; min-width: 0; }
 .link-hint { margin-top: -8px !important; }
+
+/* ---------- Etapa 4: Criar oferta ---------- */
+.page-criar { max-width: 1240px; }
+.criar { display: flex; gap: 32px; align-items: flex-start; }
+.criar-form { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.form-row { display: flex; gap: 16px; }
+.form-row .grow { flex: 1; }
+.form-row .qty { width: 180px; }
+.field input:disabled { opacity: 0.45; }
+.field small { font-weight: 400; }
+.item-list { display: flex; flex-direction: column; gap: 10px; }
+.item-row {
+  display: grid; grid-template-columns: 72px 1fr 140px 36px; gap: 12px; align-items: center;
+  padding: 10px; border-radius: var(--radius-sm);
+  background: var(--surface); border: 1px solid var(--line);
+}
+.item-row.is-invalid { border-color: var(--danger); }
+.item-thumb {
+  width: 72px; height: 72px; border-radius: 8px; overflow: hidden; cursor: pointer;
+  display: grid; place-items: center; border: 1px solid var(--line); padding: 0; font: inherit;
+}
+.item-thumb img { max-width: 92%; max-height: 92%; object-fit: contain; }
+.item-thumb.is-empty { background: var(--surface-2); border-style: dashed; color: var(--muted-text); font-size: 0.72rem; font-weight: 600; }
+.item-thumb:hover { border-color: var(--brand-hi); }
+.item-row .preco { font-weight: 700; }
+.add-item { margin-top: 10px; }
+.criar-preview { position: sticky; top: 96px; width: 360px; flex: none; display: flex; flex-direction: column; gap: 10px; }
+.preview-head { display: flex; align-items: center; justify-content: space-between; }
+.preview-canvas {
+  width: 360px; height: 640px; display: block;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  touch-action: none;
+}
+.preview-canvas:focus-visible { outline: 2px solid var(--brand-hi); outline-offset: 2px; }
+.preview-canvas.is-dragging { cursor: grabbing !important; }
+.preview-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.picker-tools { display: flex; gap: 10px; flex-wrap: wrap; }
+.picker-tools .input[type="search"] { flex: 1; min-width: 200px; }
+.picker-grid { max-height: 56vh; overflow: auto; padding: 2px; }
+.product-card.is-selected { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); }
+
+/* ---------- Etapa 5: Arte pronta ---------- */
+.arte { display: flex; gap: 48px; justify-content: center; align-items: flex-start; }
+.arte-img {
+  height: min(78vh, 860px); aspect-ratio: 9 / 16; width: auto;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+}
+.arte-panel { width: 340px; display: flex; flex-direction: column; gap: 14px; }
+.arte-panel h2 { margin-bottom: 4px; }
+.whats-help { padding: 14px 16px; font-size: 0.85rem; }
+.whats-help ol { margin: 8px 0 0; padding-left: 1.2em; }
+@media (max-width: 960px) {
+  .criar, .arte { flex-direction: column; align-items: stretch; }
+  .criar-preview { position: static; width: auto; align-items: center; }
+}

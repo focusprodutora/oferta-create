@@ -117,7 +117,7 @@
           const pronto = t.layout && t.layout.produtos;
           return `
           <a class="template-card" href="#/template/${t.id}" title="Editar áreas de ${esc(t.nome)}">
-            <img src="${esc(t.imagem_url)}" alt="" loading="lazy" />
+            <img src="${esc(t.imagem_url)}" alt="" loading="lazy" crossorigin="anonymous" />
             <span class="template-name">${esc(t.nome)}</span>
             ${pronto ? "" : `<span class="tag tag-warn">Marcar áreas</span>`}
           </a>`;
@@ -158,7 +158,7 @@
       .map(
         (p) => `
         <button class="product-card" type="button" data-id="${p.id}" title="Editar ${esc(p.nome)}">
-          <span class="product-thumb checker"><img src="${esc(p.imagem_url)}" alt="" loading="lazy" /></span>
+          <span class="product-thumb checker"><img src="${esc(p.imagem_url)}" alt="" loading="lazy" crossorigin="anonymous" /></span>
           <span class="product-name">${esc(p.nome)}</span>
           <span class="tag">${esc(categoriaNome(p.categoria_id))}</span>
         </button>`
