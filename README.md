@@ -1,2 +1,35 @@
-# oferta-create
-Oferta Create: ferramenta web que gera artes de ofertas para supermercado em segundos. Envie o template de fundo, escolha a imagem do produto no banco, digite nome e preço, e baixe a arte pronta em PNG/JPG no formato Story ou Feed. Sem editar, posicionar ou escrever no Canva: automatize as ofertas do dia.
+# Oferta Create
+
+Ferramenta web que gera artes de ofertas para supermercado em segundos. Envie o template de fundo, escolha a imagem do produto no banco, digite nome e preço e baixe a arte pronta em 1080×1920 (Story). Sem editar, posicionar ou escrever no Canva: automatize as ofertas do dia.
+
+## Como rodar
+
+O app é HTML, CSS e JavaScript puros: não precisa instalar nada.
+
+1. Configure o Supabase seguindo [`docs/SUPABASE.md`](docs/SUPABASE.md) (só na primeira vez).
+2. Copie `config.example.js` para `config.local.js` e preencha `SUPABASE_URL` e `SUPABASE_ANON_KEY`.
+3. Abra o `index.html` no Chrome ou Edge.
+
+> 🔒 **Segurança:** `config.local.js` e `.env` estão no `.gitignore` e nunca devem ir para o repositório. Use apenas a chave pública (anon/publishable) do Supabase, nunca a `service_role`.
+
+## Estrutura
+
+```
+index.html            Página única do app
+config.example.js     Modelo de configuração (sem chaves)
+css/styles.css        Tema dark (paleta Focus)
+js/config.js          Lê e valida o config.local.js
+js/auth.js            Cliente Supabase e login da equipe
+js/app.js             Inicialização e rotas (#/, #/criar, #/arte)
+js/views/             Telas
+supabase/setup.sql    Tabelas, buckets e permissões
+docs/SUPABASE.md      Guia passo a passo do Supabase
+```
+
+## Etapas
+
+- [x] 1. Estrutura, configuração local, login e tema
+- [x] 2. Script e guia do Supabase
+- [ ] 3. Tela principal: templates (com marcação de áreas) e banco de produtos
+- [ ] 4. Criar oferta: até 6 produtos, título, observação e pré-visualização
+- [ ] 5. Arte pronta: PNG/JPG 1080×1920 e "copiar imagem + abrir WhatsApp Web"

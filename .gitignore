@@ -1,0 +1,14 @@
+# Credenciais locais — NUNCA versionar
+config.local.js
+.env
+.env.*
+!.env.example
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log
+node_modules/
