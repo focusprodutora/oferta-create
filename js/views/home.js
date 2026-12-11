@@ -195,10 +195,10 @@
         <div class="upload-top">
           <button class="dropzone dropzone-wide" type="button" data-pick>
             <span class="dropzone-icon" aria-hidden="true">⇪</span>
-            <strong>Escolher PNGs</strong>
-            <span class="muted small">Pode selecionar vários de uma vez (ou arrastar para cá)</span>
+            <strong>Escolher imagens</strong>
+            <span class="muted small">PNG de preferência (sem fundo). Vários de uma vez ou arraste para cá</span>
           </button>
-          <input type="file" accept="image/png" multiple hidden data-file />
+          <input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-file />
           <div class="upload-defaults">
             <label class="field">
               <span>Categoria para todos</span>
@@ -210,13 +210,21 @@
             </div>
           </div>
         </div>
+        <div class="link-row">
+          <input class="input" type="url" data-url placeholder="Ou cole o link da imagem (ex.: “Copiar endereço da imagem” no Google)" />
+          <button class="btn btn-outline" type="button" data-add-url>Adicionar link</button>
+        </div>
+        <p class="muted small link-hint">Também dá para copiar a imagem (botão direito → “Copiar imagem”) e colar aqui com <strong>Ctrl+V</strong>.</p>
         <div class="upload-list" data-list></div>
         <p class="muted small">O nome é sugerido a partir do arquivo. Ajuste como deve aparecer na arte (ex.: <em>FILÉ DE PANGA PUL 600G</em>).</p>
         <div class="modal-actions">
           <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
           <button class="btn btn-primary" type="button" data-save disabled>Salvar produtos</button>
         </div>`,
-      onClose: () => rows.forEach((r) => URL.revokeObjectURL(r.url)),
+      onClose: () => {
+        rows.forEach((r) => URL.revokeObjectURL(r.url));
+        document.removeEventListener("paste", onPaste);
+      },
     });
     const el = modal.el;
     const fileInput = el.querySelector("[data-file]");
@@ -224,12 +232,21 @@
     const saveBtn = el.querySelector("[data-save]");
     const allCat = el.querySelector("[data-all-cat]");
 
-    function addFiles(files) {
-      for (const file of files) {
-        if (file.type !== "image/png") {
-          toast(`"${file.name}" não é PNG e foi ignorado.`, "error");
+    async function addFiles(files) {
+      for (let file of files) {
+        if (!file.type.startsWith("image/")) {
+          toast(`"${file.name}" não é uma imagem e foi ignorado.`, "error");
           continue;
         }
+        if (file.type !== "image/png") {
+          try {
+            file = await OC.data.toPngFile(file, file.name);
+          } catch (error) {
+            toast(error.message, "error");
+            continue;
+          }
+        }
+        if (!modal.el.isConnected) return;
         const row = { file, url: URL.createObjectURL(file) };
         rows.push(row);
         const div = document.createElement("div");
@@ -251,6 +268,56 @@
       }
       saveBtn.disabled = !rows.length;
     }
+
+    /* Link da imagem */
+    const urlInput = el.querySelector("[data-url]");
+    const urlBtn = el.querySelector("[data-add-url]");
+    async function addFromUrl(link) {
+      if (!link.trim()) {
+        urlInput.focus();
+        return;
+      }
+      urlBtn.disabled = true;
+      urlBtn.textContent = "Baixando…";
+      try {
+        const file = await OC.data.fetchImageFromUrl(link);
+        await addFiles([file]);
+        urlInput.value = "";
+      } catch (error) {
+        toast(error.message, "error");
+      } finally {
+        urlBtn.disabled = false;
+        urlBtn.textContent = "Adicionar link";
+      }
+    }
+    urlBtn.addEventListener("click", () => addFromUrl(urlInput.value));
+    urlInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addFromUrl(urlInput.value);
+      }
+    });
+
+    /* Ctrl+V: imagem copiada ou link colado fora do campo */
+    function onPaste(event) {
+      if (!el.isConnected) {
+        document.removeEventListener("paste", onPaste);
+        return;
+      }
+      const images = [...(event.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+      if (images.length) {
+        event.preventDefault();
+        addFiles(images.map((f, i) => (f.name && f.name !== "image.png" ? f : new File([f], `produto-colado-${i + 1}.png`, { type: f.type }))));
+        return;
+      }
+      const text = event.clipboardData?.getData("text") || "";
+      const typingInField = event.target.closest && event.target.closest("input, textarea, select");
+      if (!typingInField && /^https?:\/\//i.test(text.trim())) {
+        event.preventDefault();
+        addFromUrl(text.trim());
+      }
+    }
+    document.addEventListener("paste", onPaste);
 
     el.querySelector("[data-pick]").addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", () => {

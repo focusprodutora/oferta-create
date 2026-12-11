@@ -299,3 +299,6 @@ select.input, .field select { padding-right: 8px; }
 .color-field { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
 .color-field input { width: 36px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 0; cursor: pointer; }
 @media (max-width: 900px) { .editor { flex-direction: column; } }
+.link-row { display: flex; gap: 10px; }
+.link-row .input { flex: 1; min-width: 0; }
+.link-hint { margin-top: -8px !important; }

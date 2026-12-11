@@ -36,7 +36,7 @@
       img.onload = () => resolve({ img, url });
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        reject(new Error("Não foi possível ler a imagem " + file.name));
+        reject(new Error("Não foi possível ler a imagem " + (file.name || "")));
       };
       img.src = url;
     });
@@ -59,6 +59,54 @@
     } finally {
       URL.revokeObjectURL(url);
     }
+  }
+
+  /** Converte qualquer imagem (JPG, WebP, PNG…) em um File PNG. */
+  async function toPngFile(blob, name) {
+    const base = (name || "imagem").replace(/\.[^.]+$/, "") || "imagem";
+    if (blob.type === "image/png") return new File([blob], `${base}.png`, { type: "image/png" });
+    const { img, url } = await loadImageFromFile(blob);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      canvas.getContext("2d").drawImage(img, 0, 0);
+      const png = await new Promise((res) => canvas.toBlob(res, "image/png"));
+      if (!png) throw new Error("Não foi possível converter a imagem para PNG.");
+      return new File([png], `${base}.png`, { type: "image/png" });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  /**
+   * Baixa uma imagem a partir do link e devolve um File PNG.
+   * Só funciona se o site permitir (CORS); senão lança erro explicando a alternativa.
+   */
+  async function fetchImageFromUrl(rawUrl) {
+    let url;
+    try {
+      url = new URL(String(rawUrl).trim());
+      if (!/^https?:$/.test(url.protocol)) throw new Error();
+    } catch (_) {
+      throw new Error("Link inválido. Cole o endereço completo da imagem (começando com http).");
+    }
+    let response;
+    try {
+      response = await fetch(url.href, { mode: "cors", credentials: "omit" });
+    } catch (_) {
+      throw new Error(
+        "Este site não permite baixar a imagem pelo link. No navegador, clique com o botão direito na imagem → “Copiar imagem” e cole aqui com Ctrl+V."
+      );
+    }
+    if (!response.ok) throw new Error(`O link respondeu com erro ${response.status}. Confira se ele abre a imagem.`);
+    const blob = await response.blob();
+    if (!blob.type.startsWith("image/")) {
+      throw new Error("O link não aponta direto para uma imagem. No Google Imagens, abra a imagem e use “Copiar endereço da imagem”.");
+    }
+    let name = decodeURIComponent(url.pathname.split("/").pop() || "");
+    if (!/[a-z]/i.test(name.replace(/\.[^.]+$/, ""))) name = "produto";
+    return toPngFile(blob, name);
   }
 
   /** Confere se o fundo é vertical 9:16. Retorna {width, height}. */
@@ -198,6 +246,8 @@
     ART_W,
     ART_H,
     loadImageFromFile,
+    toPngFile,
+    fetchImageFromUrl,
     checkTemplateImage,
     listCategorias,
     createCategoria,
