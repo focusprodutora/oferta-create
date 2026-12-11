@@ -114,6 +114,20 @@
     const gap = Math.round(Math.min(area.w, area.h) * 0.03);
     const cw = (area.w - gap * (cols - 1)) / cols;
     const ch = (area.h - gap * (rows - 1)) / rows;
+    // 5 produtos: duas colunas desencontradas (3 à esquerda, 2 à direita, mais altos),
+    // em zigue-zague: 1º esq, 2º dir, 3º esq, 4º dir, 5º esq
+    if (n === 5) {
+      const lh = (area.h - gap * 2) / 3;
+      const rh = (area.h - gap) / 2;
+      const right = area.x + cw + gap;
+      return [
+        { x: area.x, y: area.y, w: cw, h: lh, row: 0, stack: true },
+        { x: right, y: area.y, w: cw, h: rh, row: 0, stack: true },
+        { x: area.x, y: area.y + lh + gap, w: cw, h: lh, row: 1, stack: true },
+        { x: right, y: area.y + rh + gap, w: cw, h: rh, row: 1, stack: true },
+        { x: area.x, y: area.y + (lh + gap) * 2, w: cw, h: lh, row: 2, stack: true },
+      ];
+    }
     const out = [];
     for (let i = 0; i < n; i++) {
       const r = Math.floor(i / cols);
@@ -219,7 +233,7 @@
    * Sem foto (prévia), decide pelo formato da célula.
    */
   function chooseSide(box, img) {
-    if (!img) return box.w / box.h > 1.25;
+    if (!img) return box.w / box.h > 1.6;
     const sideArea = containArea(img, box.w * SIDE_IMG, box.h);
     const stackArea = containArea(img, box.w, box.h * STACK_IMG);
     return sideArea >= stackArea * 0.9;
@@ -229,7 +243,8 @@
   function planItem(cell, img) {
     const pad = Math.round(Math.min(cell.w, cell.h) * 0.04);
     const box = { x: cell.x + pad, y: cell.y + pad, w: cell.w - pad * 2, h: cell.h - pad * 2 };
-    const side = chooseSide(box, img);
+    // stack: a grade pede imagem em cima e texto embaixo (ex.: 5 produtos)
+    const side = !cell.stack && chooseSide(box, img);
     if (side) {
       const imgW = box.w * SIDE_IMG;
       const textLeft = cell.row % 2 === 1; // alterna o lado por linha, como nos encartes
@@ -240,17 +255,24 @@
         textBox: { x: textLeft ? box.x : box.x + imgW + pad, y: box.y, w: box.w - imgW - pad, h: box.h },
       };
     }
+    // empilhado: a foto ocupa a largura toda e só a altura de que precisa (até 66% da célula),
+    // o resto fica para o texto
+    let imgH = box.h * STACK_IMG;
+    if (img) {
+      const t = trimOf(img);
+      imgH = Math.max(box.h * 0.5, Math.min(box.h * 0.66, (box.w * t.sh) / t.sw));
+    }
     return {
       side,
       align: "center",
-      imgBox: { x: box.x, y: box.y, w: box.w, h: box.h * STACK_IMG },
-      textBox: { x: box.x, y: box.y + box.h * STACK_IMG + pad / 2, w: box.w, h: box.h * (1 - STACK_IMG) - pad / 2 },
+      imgBox: { x: box.x, y: box.y, w: box.w, h: imgH },
+      textBox: { x: box.x, y: box.y + imgH + pad / 2, w: box.w, h: box.h - imgH - pad / 2 },
     };
   }
 
   function precoOpts(plan) {
     const tb = plan.textBox;
-    return { weight: 800, max: Math.round(Math.min(tb.h * (plan.side ? 0.3 : 0.42), 120)), maxW: tb.w, maxH: tb.h * 0.45, maxLines: 1 };
+    return { weight: 800, max: Math.round(Math.min(tb.h * (plan.side ? 0.3 : 0.55), 120)), maxW: tb.w, maxH: tb.h * (plan.side ? 0.45 : 0.6), maxLines: 1 };
   }
 
   function nomeOpts(plan, precoSize, max) {
