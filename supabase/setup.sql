@@ -42,6 +42,17 @@ insert into public.categorias (nome) values
   ('Limpeza'), ('Mercearia'), ('Padaria'), ('Peixaria')
 on conflict (nome) do nothing;
 
+-- ---------- Acesso pela API: só o papel "authenticated" (usuário logado) --
+-- Projetos novos do Supabase não liberam tabelas novas para a API
+-- automaticamente; sem estes GRANTs aparece "permission denied for table".
+-- O papel "anon" (sem login) continua sem acesso nenhum.
+
+grant usage on schema public to authenticated;
+grant select, insert, update, delete
+  on public.categorias, public.produtos, public.templates
+  to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 -- ---------- Segurança (RLS): só usuários logados leem e escrevem -------
 
 alter table public.categorias enable row level security;
