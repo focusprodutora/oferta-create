@@ -1,0 +1,214 @@
+/*
+ * Acesso ao Supabase: categorias, produtos e templates (tabelas + Storage).
+ * Todas as funções lançam erro com mensagem em português quando algo falha.
+ */
+(function () {
+  const OC = (window.OC = window.OC || {});
+
+  const BUCKET_PRODUTOS = "produtos";
+  const BUCKET_TEMPLATES = "templates";
+  const ART_W = 1080;
+  const ART_H = 1920;
+  const MAX_PRODUCT_SIDE = 1200; // reduz PNGs muito grandes antes de enviar
+
+  function fail(prefix, error) {
+    const msg = (error && error.message) || String(error);
+    console.error(prefix, error);
+    throw new Error(`${prefix}: ${msg}`);
+  }
+
+  function publicUrl(bucket, path) {
+    if (!path) return "";
+    return OC.db.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+  }
+
+  function newPath(ext) {
+    const id = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + Math.random().toString(16).slice(2);
+    return `${id}.${ext}`;
+  }
+
+  /* ---------- Imagens locais ---------- */
+
+  function loadImageFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => resolve({ img, url });
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Não foi possível ler a imagem " + file.name));
+      };
+      img.src = url;
+    });
+  }
+
+  /** Reduz o PNG se o maior lado passar de MAX_PRODUCT_SIDE (mantém transparência). */
+  async function prepareProductPng(file) {
+    if (file.type !== "image/png") throw new Error(`"${file.name}" não é PNG. Envie a imagem do produto em PNG.`);
+    const { img, url } = await loadImageFromFile(file);
+    try {
+      const side = Math.max(img.naturalWidth, img.naturalHeight);
+      if (side <= MAX_PRODUCT_SIDE) return file;
+      const scale = MAX_PRODUCT_SIDE / side;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+      return blob || file;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  /** Confere se o fundo é vertical 9:16. Retorna {width, height}. */
+  async function checkTemplateImage(file) {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      throw new Error("O template precisa ser PNG, JPG ou WebP.");
+    }
+    if (file.size > 10 * 1024 * 1024) throw new Error("O template passa de 10 MB.");
+    const { img, url } = await loadImageFromFile(file);
+    URL.revokeObjectURL(url);
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (Math.abs(w / h - ART_W / ART_H) > 0.01) {
+      throw new Error(`O template precisa ser vertical 9:16 (ideal 1080×1920). Esta imagem tem ${w}×${h}.`);
+    }
+    return { width: w, height: h };
+  }
+
+  /* ---------- Categorias ---------- */
+
+  async function listCategorias() {
+    const { data, error } = await OC.db.from("categorias").select("id, nome").order("nome");
+    if (error) fail("Erro ao carregar categorias", error);
+    return data;
+  }
+
+  async function createCategoria(nome) {
+    const clean = nome.trim();
+    if (!clean) throw new Error("Digite o nome da categoria.");
+    const { data, error } = await OC.db.from("categorias").insert({ nome: clean }).select("id, nome").single();
+    if (error) {
+      if (error.code === "23505") throw new Error(`A categoria "${clean}" já existe.`);
+      fail("Erro ao criar categoria", error);
+    }
+    return data;
+  }
+
+  /* ---------- Produtos ---------- */
+
+  async function listProdutos() {
+    const { data, error } = await OC.db
+      .from("produtos")
+      .select("id, nome, categoria_id, imagem_path, created_at")
+      .order("nome");
+    if (error) fail("Erro ao carregar produtos", error);
+    return data.map((p) => ({ ...p, imagem_url: publicUrl(BUCKET_PRODUTOS, p.imagem_path) }));
+  }
+
+  async function createProduto({ nome, categoriaId, file }) {
+    const clean = (nome || "").trim();
+    if (!clean) throw new Error("Digite o nome do produto.");
+    const body = await prepareProductPng(file);
+    const path = newPath("png");
+    const up = await OC.db.storage.from(BUCKET_PRODUTOS).upload(path, body, { contentType: "image/png" });
+    if (up.error) fail(`Erro ao enviar a imagem de "${clean}"`, up.error);
+
+    const { data, error } = await OC.db
+      .from("produtos")
+      .insert({ nome: clean, categoria_id: categoriaId || null, imagem_path: path })
+      .select("id, nome, categoria_id, imagem_path, created_at")
+      .single();
+    if (error) {
+      await OC.db.storage.from(BUCKET_PRODUTOS).remove([path]); // não deixa arquivo órfão
+      fail(`Erro ao salvar "${clean}"`, error);
+    }
+    return { ...data, imagem_url: publicUrl(BUCKET_PRODUTOS, data.imagem_path) };
+  }
+
+  async function updateProduto(id, { nome, categoriaId }) {
+    const clean = (nome || "").trim();
+    if (!clean) throw new Error("Digite o nome do produto.");
+    const { error } = await OC.db.from("produtos").update({ nome: clean, categoria_id: categoriaId || null }).eq("id", id);
+    if (error) fail("Erro ao atualizar o produto", error);
+  }
+
+  async function deleteProduto(produto) {
+    const { error } = await OC.db.from("produtos").delete().eq("id", produto.id);
+    if (error) fail("Erro ao excluir o produto", error);
+    await OC.db.storage.from(BUCKET_PRODUTOS).remove([produto.imagem_path]);
+  }
+
+  /* ---------- Templates ---------- */
+
+  async function listTemplates() {
+    const { data, error } = await OC.db
+      .from("templates")
+      .select("id, nome, imagem_path, layout, created_at")
+      .order("created_at", { ascending: false });
+    if (error) fail("Erro ao carregar templates", error);
+    return data.map((t) => ({ ...t, imagem_url: publicUrl(BUCKET_TEMPLATES, t.imagem_path) }));
+  }
+
+  async function getTemplate(id) {
+    const { data, error } = await OC.db
+      .from("templates")
+      .select("id, nome, imagem_path, layout, created_at")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) fail("Erro ao carregar o template", error);
+    return data && { ...data, imagem_url: publicUrl(BUCKET_TEMPLATES, data.imagem_path) };
+  }
+
+  async function createTemplate({ nome, file, layout }) {
+    const clean = (nome || "").trim();
+    if (!clean) throw new Error("Dê um nome ao template.");
+    const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[file.type] || "png";
+    const path = newPath(ext);
+    const up = await OC.db.storage.from(BUCKET_TEMPLATES).upload(path, file, { contentType: file.type });
+    if (up.error) fail("Erro ao enviar o template", up.error);
+
+    const { data, error } = await OC.db
+      .from("templates")
+      .insert({ nome: clean, imagem_path: path, layout })
+      .select("id")
+      .single();
+    if (error) {
+      await OC.db.storage.from(BUCKET_TEMPLATES).remove([path]);
+      fail("Erro ao salvar o template", error);
+    }
+    return data.id;
+  }
+
+  async function updateTemplate(id, { nome, layout }) {
+    const clean = (nome || "").trim();
+    if (!clean) throw new Error("Dê um nome ao template.");
+    const { error } = await OC.db.from("templates").update({ nome: clean, layout }).eq("id", id);
+    if (error) fail("Erro ao atualizar o template", error);
+  }
+
+  async function deleteTemplate(template) {
+    const { error } = await OC.db.from("templates").delete().eq("id", template.id);
+    if (error) fail("Erro ao excluir o template", error);
+    await OC.db.storage.from(BUCKET_TEMPLATES).remove([template.imagem_path]);
+  }
+
+  OC.data = {
+    ART_W,
+    ART_H,
+    loadImageFromFile,
+    checkTemplateImage,
+    listCategorias,
+    createCategoria,
+    listProdutos,
+    createProduto,
+    updateProduto,
+    deleteProduto,
+    listTemplates,
+    getTemplate,
+    createTemplate,
+    updateTemplate,
+    deleteTemplate,
+  };
+})();

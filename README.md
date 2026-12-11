@@ -20,6 +20,7 @@ config.example.js     Modelo de configuração (sem chaves)
 css/styles.css        Tema dark (paleta Focus)
 js/config.js          Lê e valida o config.local.js
 js/auth.js            Cliente Supabase e login da equipe
+js/data.js            Produtos, categorias e templates (tabelas + Storage)
 js/app.js             Inicialização e rotas (#/, #/criar, #/arte)
 js/views/             Telas
 supabase/setup.sql    Tabelas, buckets e permissões
@@ -30,6 +31,6 @@ docs/SUPABASE.md      Guia passo a passo do Supabase
 
 - [x] 1. Estrutura, configuração local, login e tema
 - [x] 2. Script e guia do Supabase
-- [ ] 3. Tela principal: templates (com marcação de áreas) e banco de produtos
+- [x] 3. Tela principal: templates (com marcação de áreas) e banco de produtos
 - [ ] 4. Criar oferta: até 6 produtos, título, observação e pré-visualização
 - [ ] 5. Arte pronta: PNG/JPG 1080×1920 e "copiar imagem + abrir WhatsApp Web"

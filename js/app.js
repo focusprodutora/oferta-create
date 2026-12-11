@@ -10,18 +10,18 @@
 
   let session = null;
 
-  function currentPath() {
-    const path = location.hash.replace(/^#/, "") || "/";
-    return routes[path] ? path : "/";
-  }
-
   function route() {
     if (!session) {
       OC.views.login.render();
       return;
     }
     OC.ui.showTopbar(true, session.user && session.user.email);
-    routes[currentPath()]();
+    document.querySelectorAll(".modal-backdrop").forEach((m) => m.remove());
+
+    const path = location.hash.replace(/^#/, "") || "/";
+    const templateMatch = path.match(/^\/template\/([\w-]+)$/);
+    if (templateMatch) OC.views.templateEditor.render(templateMatch[1]);
+    else (routes[path] || routes["/"])();
     window.scrollTo(0, 0);
   }
 
