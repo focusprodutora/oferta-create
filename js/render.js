@@ -173,7 +173,7 @@
   function cells(area, n, disposicaoId) {
     const lista = disposicoes(n);
     const disp = lista.find((d) => d.id === disposicaoId) || lista[0];
-    const gap = Math.round(Math.min(area.w, area.h) * 0.03);
+    const gap = Math.round(Math.min(area.w, area.h) * 0.02);
     const eps = 0.001;
     return disp.cells.map(([fx, fy, fw, fh, modo = "a", lado = "R", destaque]) => {
       let x1 = area.x + fx * area.w;
@@ -291,11 +291,17 @@
 
   /** Calcula as caixas da imagem e do texto de um produto dentro da célula. */
   function planItem(cell, img, forcedImgH) {
-    const pad = Math.round(Math.min(cell.w, cell.h) * 0.04);
+    const pad = Math.round(Math.min(cell.w, cell.h) * 0.025);
     const box = { x: cell.x + pad, y: cell.y + pad, w: cell.w - pad * 2, h: cell.h - pad * 2 };
     const side = cell.modo === "s" ? true : cell.modo === "v" ? false : chooseSide(box, img);
     if (side) {
-      const imgW = box.w * SIDE_IMG;
+      // a foto ocupa só a largura de que precisa na altura toda (garrafa = estreita),
+      // entre 30% e 55% da célula; o que sobra vai para o texto, que fica maior
+      let imgW = box.w * SIDE_IMG;
+      if (img) {
+        const t = trimOf(img);
+        imgW = Math.min(box.w * 0.55, Math.max(box.w * 0.3, (box.h * t.sw) / t.sh));
+      }
       const textLeft = cell.textLeft;
       return {
         side,
@@ -304,13 +310,13 @@
         textBox: { x: textLeft ? box.x : box.x + imgW + pad, y: box.y, w: box.w - imgW - pad, h: box.h },
       };
     }
-    // empilhado: a foto ocupa a largura toda e só a altura de que precisa (até 66% da célula),
+    // empilhado: a foto ocupa a largura toda e só a altura de que precisa (até 64% da célula),
     // o resto fica para o texto
     let imgH = box.h * STACK_IMG;
     if (forcedImgH) imgH = forcedImgH;
     else if (img) {
       const t = trimOf(img);
-      imgH = Math.max(box.h * 0.5, Math.min(box.h * 0.66, (box.w * t.sh) / t.sw));
+      imgH = Math.max(box.h * 0.5, Math.min(box.h * 0.64, (box.w * t.sh) / t.sw));
     }
     return {
       side,
@@ -322,7 +328,7 @@
 
   function precoOpts(plan) {
     const tb = plan.textBox;
-    return { weight: 800, max: Math.round(Math.min(tb.h * (plan.side ? 0.3 : 0.55), plan.destaque ? 150 : 120)), maxW: tb.w, maxH: tb.h * (plan.side ? 0.45 : 0.6), maxLines: 1 };
+    return { weight: 800, max: Math.round(Math.min(tb.h * (plan.side ? 0.36 : 0.6), plan.destaque ? 180 : 140)), maxW: tb.w, maxH: tb.h * (plan.side ? 0.5 : 0.62), maxLines: 1 };
   }
 
   function nomeOpts(plan, precoSize, max) {
@@ -381,10 +387,10 @@
     });
     grupos.forEach((g) => {
       const precoSize = Math.min(...g.map((r) => fitText(ctx, r.precoText, precoOpts(r.plan)).size));
-      const nomeMax = Math.max(14, Math.round(precoSize * 0.5));
+      const nomeMax = Math.max(14, Math.round(precoSize * 0.55));
       const nomeFits = g.map((r) => fitText(ctx, r.nomeText, nomeOpts(r.plan, precoSize, nomeMax)).size);
       // tamanho comum do nome: o menor que coube, mas sem descer de 40% do preço por causa de um nome só
-      const nomeSize = Math.min(nomeMax, Math.max(Math.min(...nomeFits), Math.round(precoSize * 0.4)));
+      const nomeSize = Math.min(nomeMax, Math.max(Math.min(...nomeFits), Math.round(precoSize * 0.42)));
       g.forEach((r) => Object.assign(r, { precoSize, nomeSize }));
     });
 
@@ -412,11 +418,11 @@
 
   /** Um produto empilhado numa ordem fixa (nome/imagem/preço), centralizado na célula. */
   function drawOrdered(ctx, cell, r, cores, preview) {
-    const pad = Math.round(Math.min(cell.w, cell.h) * 0.04);
+    const pad = Math.round(Math.min(cell.w, cell.h) * 0.025);
     const box = { x: cell.x + pad, y: cell.y + pad, w: cell.w - pad * 2, h: cell.h - pad * 2 };
     const gap = box.h * 0.025;
-    const nomeFit = fitText(ctx, r.nomeText, { weight: 500, max: Math.round(Math.min(box.h * 0.075, 90)), min: 20, maxW: box.w, maxH: box.h * 0.17, maxLines: 2 });
-    const precoFit = fitText(ctx, r.precoText, { weight: 800, max: Math.round(Math.min(box.h * 0.16, 170)), min: 24, maxW: box.w, maxH: box.h * 0.18, maxLines: 1 });
+    const nomeFit = fitText(ctx, r.nomeText, { weight: 500, max: Math.round(Math.min(box.h * 0.085, 100)), min: 20, maxW: box.w, maxH: box.h * 0.17, maxLines: 2 });
+    const precoFit = fitText(ctx, r.precoText, { weight: 800, max: Math.round(Math.min(box.h * 0.19, 200)), min: 24, maxW: box.w, maxH: box.h * 0.18, maxLines: 1 });
     const nomeH = nomeFit.lines.length * nomeFit.size * nomeFit.lineHeight;
     const precoH = precoFit.size * 1.05;
     const livreH = box.h - nomeH - precoH - gap * 2;
