@@ -380,3 +380,29 @@ select.input, .field select { padding-right: 8px; }
 .disp-mini .o-n { width: 70%; height: 5px; }
 .disp-mini .o-i { width: 80%; flex: 1; }
 .disp-mini .o-p { width: 60%; height: 9px; background: color-mix(in oklch, var(--text) 55%, transparent); }
+
+/* ---------- Colar lista ---------- */
+.lista-text { width: 100%; min-height: 140px; resize: vertical; font-family: inherit; margin-top: 8px; }
+.lista-head { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 8px; font-size: 13px; }
+.lista-result { max-height: 40vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.lista-row {
+  display: grid; grid-template-columns: 20px 48px 1fr auto; gap: 10px; align-items: center;
+  padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer;
+}
+.lista-row.is-on { border-color: var(--brand); background: var(--surface-2); }
+.lista-row.is-blocked { opacity: 0.5; cursor: default; }
+.lista-thumb { width: 48px; height: 48px; border-radius: 6px; display: grid; place-items: center; overflow: hidden; color: var(--muted-text); }
+.lista-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lista-nome { display: flex; flex-direction: column; min-width: 0; }
+.lista-nome strong, .lista-nome small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista-preco { font-weight: 700; white-space: nowrap; }
+.lista-warn { color: var(--danger); }
+.paste-cta {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 4px;
+  border: 1px dashed var(--brand-hi); border-radius: var(--radius);
+  background: color-mix(in oklch, var(--brand) 14%, var(--surface));
+}
+.paste-cta-icon { font-size: 26px; line-height: 1; }
+.paste-cta-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted-text); }
+.paste-cta-text strong { color: var(--text); font-size: 15px; }
+@media (max-width: 560px) { .paste-cta { flex-wrap: wrap; } .paste-cta .btn { width: 100%; } }
