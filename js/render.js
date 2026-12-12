@@ -110,7 +110,8 @@
   /*
    * Disposições por quantidade de produtos. Cada célula é uma fração da área:
    *   [x, y, largura, altura, modo, lado do texto, destaque]
-   *   modo: "a" automático (escolhe pela foto), "s" foto ao lado do texto, "v" foto em cima do texto
+   *   modo: "a" automático (escolhe pela foto), "s" foto ao lado do texto, "v" foto em cima do texto,
+   *         ou uma ordem de cima para baixo (n = nome, i = imagem, p = preço), ex.: nip
    *   lado: "L" texto à esquerda da foto, "R" texto à direita (só no modo "s"/"a")
    *   destaque: "D" = letras calculadas à parte (fica maior que os demais)
    * A primeira disposição de cada quantidade é a padrão.
@@ -129,8 +130,9 @@
 
   const DISPOSICOES = {
     1: [
-      { id: "1-auto", nome: "Destaque", cells: [[0, 0, 1, 1, "a"]] },
-      { id: "1-vert", nome: "Foto em cima", cells: [[0, 0, 1, 1, "v"]] },
+      { id: "1-nip", nome: "Nome, foto e preço", ordem: "nip", cells: [[0, 0, 1, 1, "nip", "R", "D"]] },
+      { id: "1-inp", nome: "Foto, nome e preço", ordem: "inp", cells: [[0, 0, 1, 1, "inp", "R", "D"]] },
+      { id: "1-npi", nome: "Nome, preço e foto", ordem: "npi", cells: [[0, 0, 1, 1, "npi", "R", "D"]] },
     ],
     2: [
       { id: "2-lista", nome: "Um embaixo do outro", cells: [[0, 0, 1, 0.5, "s", "R"], [0, 0.5, 1, 0.5, "s", "R"]] },
@@ -373,7 +375,7 @@
     // letras iguais dentro de cada grupo: os normais juntos; cada destaque à parte
     const grupos = new Map();
     rows.forEach((r, i) => {
-      const key = cellList[i].destaque ? "d" + i : "n";
+      const key = cellList[i].destaque || ORDENS.includes(cellList[i].modo) ? "d" + i : "n";
       if (!grupos.has(key)) grupos.set(key, []);
       grupos.get(key).push(r);
     });
@@ -386,7 +388,8 @@
       g.forEach((r) => Object.assign(r, { precoSize, nomeSize }));
     });
 
-    rows.forEach((r) => {
+    rows.forEach((r, i) => {
+      if (ORDENS.includes(cellList[i].modo)) return drawOrdered(ctx, cellList[i], r, cores, preview);
       const { plan, precoSize, nomeSize } = r;
       if (r.img) drawContain(ctx, r.img, plan.imgBox, plan.side ? "middle" : "bottom");
       else if (preview) placeholderBox(ctx, plan.imgBox, "Imagem");
@@ -403,6 +406,47 @@
       ctx.font = `800 ${precoSize}px ${FONT}`;
       drawLines(ctx, precoFit, x, y, plan.align, r.preco ? cores.preco : empty);
     });
+  }
+
+  const ORDENS = ["nip", "inp", "npi"];
+
+  /** Um produto empilhado numa ordem fixa (nome/imagem/preço), centralizado na célula. */
+  function drawOrdered(ctx, cell, r, cores, preview) {
+    const pad = Math.round(Math.min(cell.w, cell.h) * 0.04);
+    const box = { x: cell.x + pad, y: cell.y + pad, w: cell.w - pad * 2, h: cell.h - pad * 2 };
+    const gap = box.h * 0.025;
+    const nomeFit = fitText(ctx, r.nomeText, { weight: 500, max: Math.round(Math.min(box.h * 0.075, 90)), min: 20, maxW: box.w, maxH: box.h * 0.17, maxLines: 2 });
+    const precoFit = fitText(ctx, r.precoText, { weight: 800, max: Math.round(Math.min(box.h * 0.16, 170)), min: 24, maxW: box.w, maxH: box.h * 0.18, maxLines: 1 });
+    const nomeH = nomeFit.lines.length * nomeFit.size * nomeFit.lineHeight;
+    const precoH = precoFit.size * 1.05;
+    const livreH = box.h - nomeH - precoH - gap * 2;
+    let imgW = box.w;
+    let imgH = livreH * 0.85;
+    if (r.img) {
+      const t = trimOf(r.img);
+      const scale = Math.min(box.w / t.sw, livreH / t.sh);
+      imgW = t.sw * scale;
+      imgH = t.sh * scale;
+    }
+    const cx = box.x + box.w / 2;
+    let y = box.y + (box.h - (nomeH + precoH + imgH + gap * 2)) / 2;
+    const empty = "rgba(90,90,110,0.6)";
+    for (const parte of cell.modo) {
+      if (parte === "n") {
+        ctx.font = `500 ${nomeFit.size}px ${FONT}`;
+        drawLines(ctx, nomeFit, cx, y, "center", r.nome ? cores.nome : empty);
+        y += nomeH + gap;
+      } else if (parte === "p") {
+        ctx.font = `800 ${precoFit.size}px ${FONT}`;
+        drawLines(ctx, precoFit, cx, y, "center", r.preco ? cores.preco : empty);
+        y += precoH + gap;
+      } else {
+        const imgBox = { x: cx - imgW / 2, y, w: imgW, h: imgH };
+        if (r.img) drawContain(ctx, r.img, imgBox);
+        else if (preview) placeholderBox(ctx, imgBox, "Imagem");
+        y += imgH + gap;
+      }
+    }
   }
 
   function drawTitulo(ctx, area, text, color) {

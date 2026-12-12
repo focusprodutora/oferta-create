@@ -192,13 +192,15 @@
       if (!lista.some((d) => d.id === oferta.disposicao)) oferta.disposicao = lista[0].id;
       el.disp.innerHTML = lista
         .map((d) => {
-          const boxes = d.cells
+          const boxes = d.ordem
+            ? [...d.ordem].map((parte) => `<i class="o-${parte}"></i>`).join("")
+            : d.cells
             .map(([x, y, w, h, , , destaque]) =>
               `<i class="${destaque === "D" ? "is-destaque" : ""}" style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`)
             .join("");
           const on = d.id === oferta.disposicao;
           return `<button type="button" class="disp-opt ${on ? "is-active" : ""}" role="radio" aria-checked="${on}" data-disp-id="${d.id}" title="${esc(d.nome)}">
-              <span class="disp-mini">${boxes}</span><span class="disp-name">${esc(d.nome)}</span>
+              <span class="disp-mini ${d.ordem ? "is-ordem" : ""}">${boxes}</span><span class="disp-name">${esc(d.nome)}</span>
             </button>`;
         })
         .join("");

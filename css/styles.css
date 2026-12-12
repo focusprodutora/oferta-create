@@ -375,3 +375,8 @@ select.input, .field select { padding-right: 8px; }
 }
 .disp-opt.is-active .disp-mini i { background: color-mix(in oklch, var(--brand-hi) 55%, transparent); }
 .disp-mini i.is-destaque { background: color-mix(in oklch, var(--brand-hi) 80%, transparent); }
+.disp-mini.is-ordem { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.disp-mini.is-ordem i { position: static; border: 0; }
+.disp-mini .o-n { width: 70%; height: 5px; }
+.disp-mini .o-i { width: 80%; flex: 1; }
+.disp-mini .o-p { width: 60%; height: 9px; background: color-mix(in oklch, var(--text) 55%, transparent); }
