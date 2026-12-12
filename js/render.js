@@ -107,37 +107,83 @@
 
   /* ---------- Layout dos produtos ---------- */
 
-  /** Divide a área em células: 1–2 itens em 1 coluna, 3–6 em 2 colunas. */
-  function cells(area, n) {
-    const cols = n <= 2 ? 1 : 2;
-    const rows = Math.ceil(n / cols);
-    const gap = Math.round(Math.min(area.w, area.h) * 0.03);
-    const cw = (area.w - gap * (cols - 1)) / cols;
-    const ch = (area.h - gap * (rows - 1)) / rows;
-    // 5 produtos: duas colunas desencontradas (3 à esquerda, 2 à direita, mais altos),
-    // em zigue-zague: 1º esq, 2º dir, 3º esq, 4º dir, 5º esq
-    if (n === 5) {
-      const lh = (area.h - gap * 2) / 3;
-      const rh = (area.h - gap) / 2;
-      const right = area.x + cw + gap;
-      return [
-        { x: area.x, y: area.y, w: cw, h: lh, row: 0, stack: true },
-        { x: right, y: area.y, w: cw, h: rh, row: 0, stack: true },
-        { x: area.x, y: area.y + lh + gap, w: cw, h: lh, row: 1, stack: true },
-        { x: right, y: area.y + rh + gap, w: cw, h: rh, row: 1, stack: true },
-        { x: area.x, y: area.y + (lh + gap) * 2, w: cw, h: lh, row: 2, stack: true },
-      ];
-    }
+  /*
+   * Disposições por quantidade de produtos. Cada célula é uma fração da área:
+   *   [x, y, largura, altura, modo, lado do texto, destaque]
+   *   modo: "a" automático (escolhe pela foto), "s" foto ao lado do texto, "v" foto em cima do texto
+   *   lado: "L" texto à esquerda da foto, "R" texto à direita (só no modo "s"/"a")
+   *   destaque: "D" = letras calculadas à parte (fica maior que os demais)
+   * A primeira disposição de cada quantidade é a padrão.
+   */
+  function grade(cols, rows, n, modo = "a", centralizaUltimo = true) {
     const out = [];
     for (let i = 0; i < n; i++) {
       const r = Math.floor(i / cols);
-      let c = i % cols;
-      let x = area.x + c * (cw + gap);
-      // último item sozinho numa linha de 2 colunas: centraliza
-      if (cols === 2 && r === rows - 1 && n % 2 === 1) x = area.x + (area.w - cw) / 2;
-      out.push({ x, y: area.y + r * (ch + gap), w: cw, h: ch, row: r });
+      let x = (i % cols) / cols;
+      const restantes = n - r * cols;
+      if (centralizaUltimo && r === rows - 1 && restantes < cols) x = ((cols - restantes) / 2 + (i % cols)) / cols;
+      out.push([x, r / rows, 1 / cols, 1 / rows, modo, r % 2 === 1 ? "L" : "R"]);
     }
     return out;
+  }
+
+  const DISPOSICOES = {
+    1: [
+      { id: "1-auto", nome: "Destaque", cells: [[0, 0, 1, 1, "a"]] },
+      { id: "1-vert", nome: "Foto em cima", cells: [[0, 0, 1, 1, "v"]] },
+    ],
+    2: [
+      { id: "2-lista", nome: "Um embaixo do outro", cells: [[0, 0, 1, 0.5, "s", "R"], [0, 0.5, 1, 0.5, "s", "R"]] },
+      { id: "2-zigue", nome: "Zigue-zague", cells: [[0, 0, 1, 0.5, "s", "R"], [0, 0.5, 1, 0.5, "s", "L"]] },
+      { id: "2-lado", nome: "Lado a lado", cells: [[0, 0, 0.5, 1, "v"], [0.5, 0, 0.5, 1, "v"]] },
+      { id: "2-diag", nome: "Diagonal", cells: [[0, 0, 0.8, 0.5, "s", "R"], [0.2, 0.5, 0.8, 0.5, "s", "L"]] },
+    ],
+    3: [
+      { id: "3-2mais1", nome: "2 em cima + destaque", cells: [[0, 0, 0.5, 0.48, "v"], [0.5, 0, 0.5, 0.48, "v"], [0, 0.48, 1, 0.52, "s", "R", "D"]] },
+      { id: "3-1mais2", nome: "Destaque + 2 embaixo", cells: [[0, 0, 1, 0.52, "s", "R", "D"], [0, 0.52, 0.5, 0.48, "v"], [0.5, 0.52, 0.5, 0.48, "v"]] },
+      { id: "3-zigue", nome: "Zigue-zague", cells: [[0, 0, 1, 1 / 3, "s", "R"], [0, 1 / 3, 1, 1 / 3, "s", "L"], [0, 2 / 3, 1, 1 / 3, "s", "R"]] },
+      { id: "3-grade", nome: "2 + 1 no centro", cells: grade(2, 2, 3) },
+    ],
+    4: [
+      { id: "4-grade", nome: "Grade 2×2", cells: grade(2, 2, 4) },
+      { id: "4-desenc", nome: "Desencontrado", cells: [[0, 0, 0.5, 0.48, "a", "R"], [0.5, 0.2, 0.5, 0.4, "a", "L"], [0, 0.52, 0.5, 0.48, "a", "R"], [0.5, 0.6, 0.5, 0.4, "a", "R"]] },
+      { id: "4-1mais3", nome: "Destaque + 3 embaixo", cells: [[0, 0, 1, 0.5, "s", "R", "D"], [0, 0.5, 1 / 3, 0.5, "v"], [1 / 3, 0.5, 1 / 3, 0.5, "v"], [2 / 3, 0.5, 1 / 3, 0.5, "v"]] },
+      { id: "4-colunas", nome: "Foto em cima", cells: grade(2, 2, 4, "v") },
+    ],
+    5: [
+      { id: "5-desenc", nome: "Desencontrado", cells: [[0, 0, 0.5, 1 / 3, "v"], [0.5, 0, 0.5, 0.5, "v"], [0, 1 / 3, 0.5, 1 / 3, "v"], [0.5, 0.5, 0.5, 0.5, "v"], [0, 2 / 3, 0.5, 1 / 3, "v"]] },
+      { id: "5-centro", nome: "2 + destaque + 2", cells: [[0, 0, 0.5, 0.32, "v"], [0.5, 0, 0.5, 0.32, "v"], [0, 0.32, 1, 0.36, "s", "R", "D"], [0, 0.68, 0.5, 0.32, "v"], [0.5, 0.68, 0.5, 0.32, "v"]] },
+      { id: "5-grade", nome: "Grade 2-2-1", cells: grade(2, 3, 5) },
+    ],
+    6: [
+      { id: "6-grade", nome: "Grade 2 colunas", cells: grade(2, 3, 6) },
+      { id: "6-3col", nome: "3 colunas", cells: grade(3, 2, 6, "v") },
+      { id: "6-desenc", nome: "Desencontrado", cells: [[0, 0, 0.5, 0.3, "v"], [0.5, 0.1, 0.5, 0.3, "v"], [0, 0.35, 0.5, 0.3, "v"], [0.5, 0.45, 0.5, 0.27, "v"], [0, 0.7, 0.5, 0.3, "v"], [0.5, 0.73, 0.5, 0.27, "v"]] },
+    ],
+  };
+
+  /** Disposições disponíveis para n produtos (a primeira é a padrão). */
+  function disposicoes(n) {
+    return DISPOSICOES[n] || [{ id: n + "-grade", nome: "Grade", cells: grade(2, Math.ceil(n / 2), n) }];
+  }
+
+  /** Converte a disposição escolhida em células na área (em px), com espaçamento entre elas. */
+  function cells(area, n, disposicaoId) {
+    const lista = disposicoes(n);
+    const disp = lista.find((d) => d.id === disposicaoId) || lista[0];
+    const gap = Math.round(Math.min(area.w, area.h) * 0.03);
+    const eps = 0.001;
+    return disp.cells.map(([fx, fy, fw, fh, modo = "a", lado = "R", destaque]) => {
+      let x1 = area.x + fx * area.w;
+      let y1 = area.y + fy * area.h;
+      let x2 = area.x + (fx + fw) * area.w;
+      let y2 = area.y + (fy + fh) * area.h;
+      if (fx > eps) x1 += gap / 2;
+      if (fx + fw < 1 - eps) x2 -= gap / 2;
+      if (fy > eps) y1 += gap / 2;
+      if (fy + fh < 1 - eps) y2 -= gap / 2;
+      return { x: x1, y: y1, w: x2 - x1, h: y2 - y1, modo, textLeft: lado === "L", destaque: destaque === "D" };
+    });
   }
 
   /* ---------- Texto ---------- */
@@ -192,12 +238,14 @@
     return img.trim || { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
   }
 
-  function drawContain(ctx, img, box) {
+  /** Desenha a imagem inteira dentro da caixa. valign "bottom" encosta a foto no texto de baixo. */
+  function drawContain(ctx, img, box, valign = "middle") {
     const t = trimOf(img);
     const scale = Math.min(box.w / t.sw, box.h / t.sh);
     const w = t.sw * scale;
     const h = t.sh * scale;
-    ctx.drawImage(img, t.sx, t.sy, t.sw, t.sh, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+    const y = valign === "bottom" ? box.y + box.h - h : box.y + (box.h - h) / 2;
+    ctx.drawImage(img, t.sx, t.sy, t.sw, t.sh, box.x + (box.w - w) / 2, y, w, h);
   }
 
   function placeholderBox(ctx, box, label) {
@@ -240,14 +288,13 @@
   }
 
   /** Calcula as caixas da imagem e do texto de um produto dentro da célula. */
-  function planItem(cell, img) {
+  function planItem(cell, img, forcedImgH) {
     const pad = Math.round(Math.min(cell.w, cell.h) * 0.04);
     const box = { x: cell.x + pad, y: cell.y + pad, w: cell.w - pad * 2, h: cell.h - pad * 2 };
-    // stack: a grade pede imagem em cima e texto embaixo (ex.: 5 produtos)
-    const side = !cell.stack && chooseSide(box, img);
+    const side = cell.modo === "s" ? true : cell.modo === "v" ? false : chooseSide(box, img);
     if (side) {
       const imgW = box.w * SIDE_IMG;
-      const textLeft = cell.row % 2 === 1; // alterna o lado por linha, como nos encartes
+      const textLeft = cell.textLeft;
       return {
         side,
         align: "left",
@@ -258,7 +305,8 @@
     // empilhado: a foto ocupa a largura toda e só a altura de que precisa (até 66% da célula),
     // o resto fica para o texto
     let imgH = box.h * STACK_IMG;
-    if (img) {
+    if (forcedImgH) imgH = forcedImgH;
+    else if (img) {
       const t = trimOf(img);
       imgH = Math.max(box.h * 0.5, Math.min(box.h * 0.66, (box.w * t.sh) / t.sw));
     }
@@ -272,7 +320,7 @@
 
   function precoOpts(plan) {
     const tb = plan.textBox;
-    return { weight: 800, max: Math.round(Math.min(tb.h * (plan.side ? 0.3 : 0.55), 120)), maxW: tb.w, maxH: tb.h * (plan.side ? 0.45 : 0.6), maxLines: 1 };
+    return { weight: 800, max: Math.round(Math.min(tb.h * (plan.side ? 0.3 : 0.55), plan.destaque ? 150 : 120)), maxW: tb.w, maxH: tb.h * (plan.side ? 0.45 : 0.6), maxLines: 1 };
   }
 
   function nomeOpts(plan, precoSize, max) {
@@ -298,7 +346,7 @@
       const nome = String(item.nome || "").trim().toUpperCase();
       const preco = formatPreco(item.preco);
       return {
-        plan: planItem(cellList[i], imgs[i]),
+        plan: { ...planItem(cellList[i], imgs[i]), destaque: cellList[i].destaque },
         img: imgs[i],
         nome,
         preco,
@@ -307,15 +355,40 @@
       };
     });
 
-    const precoSize = Math.min(...rows.map((r) => fitText(ctx, r.precoText, precoOpts(r.plan)).size));
-    const nomeMax = Math.max(14, Math.round(precoSize * 0.5));
-    const nomeFits = rows.map((r) => fitText(ctx, r.nomeText, nomeOpts(r.plan, precoSize, nomeMax)).size);
-    // tamanho comum do nome: o menor que coube, mas sem descer de 40% do preço por causa de um nome só
-    const nomeSize = Math.min(nomeMax, Math.max(Math.min(...nomeFits), Math.round(precoSize * 0.4)));
+    // células empilhadas lado a lado (mesma linha): mesma altura de foto, para os textos alinharem
+    const linhas = new Map();
+    rows.forEach((r, i) => {
+      if (r.plan.side) return;
+      const c = cellList[i];
+      const key = Math.round(c.y) + ":" + Math.round(c.h);
+      if (!linhas.has(key)) linhas.set(key, []);
+      linhas.get(key).push(i);
+    });
+    linhas.forEach((idx) => {
+      if (idx.length < 2) return;
+      const h = Math.max(...idx.map((i) => rows[i].plan.imgBox.h));
+      idx.forEach((i) => (rows[i].plan = { ...planItem(cellList[i], imgs[i], h), destaque: cellList[i].destaque }));
+    });
+
+    // letras iguais dentro de cada grupo: os normais juntos; cada destaque à parte
+    const grupos = new Map();
+    rows.forEach((r, i) => {
+      const key = cellList[i].destaque ? "d" + i : "n";
+      if (!grupos.has(key)) grupos.set(key, []);
+      grupos.get(key).push(r);
+    });
+    grupos.forEach((g) => {
+      const precoSize = Math.min(...g.map((r) => fitText(ctx, r.precoText, precoOpts(r.plan)).size));
+      const nomeMax = Math.max(14, Math.round(precoSize * 0.5));
+      const nomeFits = g.map((r) => fitText(ctx, r.nomeText, nomeOpts(r.plan, precoSize, nomeMax)).size);
+      // tamanho comum do nome: o menor que coube, mas sem descer de 40% do preço por causa de um nome só
+      const nomeSize = Math.min(nomeMax, Math.max(Math.min(...nomeFits), Math.round(precoSize * 0.4)));
+      g.forEach((r) => Object.assign(r, { precoSize, nomeSize }));
+    });
 
     rows.forEach((r) => {
-      const { plan } = r;
-      if (r.img) drawContain(ctx, r.img, plan.imgBox);
+      const { plan, precoSize, nomeSize } = r;
+      if (r.img) drawContain(ctx, r.img, plan.imgBox, plan.side ? "middle" : "bottom");
       else if (preview) placeholderBox(ctx, plan.imgBox, "Imagem");
 
       const precoFit = fitText(ctx, r.precoText, { ...precoOpts(plan), max: precoSize, min: precoSize });
@@ -403,7 +476,7 @@
     if (layout.produtos && itens.length) {
       const off = oferta.offset || { x: 0, y: 0 };
       const area = { ...layout.produtos, x: layout.produtos.x + off.x, y: layout.produtos.y + off.y };
-      drawItems(ctx, cells(area, itens.length), itens, imgs, cores, preview);
+      drawItems(ctx, cells(area, itens.length, oferta.disposicao), itens, imgs, cores, preview);
       if (preview && (off.x || off.y)) {
         ctx.save();
         ctx.setLineDash([12, 8]);
@@ -433,5 +506,5 @@
     return new Promise((res) => canvas.toBlob(res, "image/png"));
   }
 
-  OC.render = { FORMATS, MAX_ITENS, formatPreco, draw, exportBlob, loadImage };
+  OC.render = { FORMATS, MAX_ITENS, formatPreco, draw, exportBlob, loadImage, disposicoes };
 })();

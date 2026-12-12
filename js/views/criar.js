@@ -93,6 +93,11 @@
           </label>
         </div>
 
+        <div class="field">
+          <span>Disposição dos produtos</span>
+          <div class="disp-list" data-disp role="radiogroup" aria-label="Disposição dos produtos"></div>
+        </div>
+
         <label class="field" data-titulo-field><span>Título da campanha <span class="muted">(opcional)</span></span>
           <input class="input" type="text" data-titulo maxlength="60" placeholder="Ex.: Quinta do Peixe e Queijo" />
           <small class="muted" data-titulo-hint></small>
@@ -135,6 +140,7 @@
       add: body.querySelector("[data-add]"),
       canvas: body.querySelector("[data-canvas]"),
       center: body.querySelector("[data-center]"),
+      disp: body.querySelector("[data-disp]"),
     };
 
     const currentTemplate = () => data.templates.find((t) => t.id === oferta.templateId);
@@ -179,7 +185,36 @@
 
     /* ----- lista de produtos ----- */
 
+    /* ----- disposição ----- */
+
+    function renderDisposicoes() {
+      const lista = OC.render.disposicoes(oferta.itens.length);
+      if (!lista.some((d) => d.id === oferta.disposicao)) oferta.disposicao = lista[0].id;
+      el.disp.innerHTML = lista
+        .map((d) => {
+          const boxes = d.cells
+            .map(([x, y, w, h, , , destaque]) =>
+              `<i class="${destaque === "D" ? "is-destaque" : ""}" style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`)
+            .join("");
+          const on = d.id === oferta.disposicao;
+          return `<button type="button" class="disp-opt ${on ? "is-active" : ""}" role="radio" aria-checked="${on}" data-disp-id="${d.id}" title="${esc(d.nome)}">
+              <span class="disp-mini">${boxes}</span><span class="disp-name">${esc(d.nome)}</span>
+            </button>`;
+        })
+        .join("");
+    }
+
+    el.disp.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-disp-id]");
+      if (!btn) return;
+      oferta.disposicao = btn.dataset.dispId;
+      oferta.offset = { x: 0, y: 0 };
+      renderDisposicoes();
+      redraw();
+    });
+
     function renderItems() {
+      renderDisposicoes();
       el.qty.value = String(oferta.itens.length);
       el.add.disabled = oferta.itens.length >= OC.render.MAX_ITENS;
       el.items.innerHTML = oferta.itens

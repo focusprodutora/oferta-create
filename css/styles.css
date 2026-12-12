@@ -357,3 +357,21 @@ select.input, .field select { padding-right: 8px; }
   .criar, .arte { flex-direction: column; align-items: stretch; }
   .criar-preview { position: static; width: auto; align-items: center; }
 }
+
+/* ---------- Disposição dos produtos ---------- */
+.disp-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.disp-opt {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  width: 96px; padding: 8px; border-radius: 10px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); color: var(--muted-text);
+  font: inherit; font-size: 11px; line-height: 1.2; text-align: center;
+}
+.disp-opt:hover { border-color: var(--brand-hi); color: var(--text); }
+.disp-opt.is-active { border-color: var(--brand); background: var(--surface-2); color: var(--text); box-shadow: 0 0 0 1px var(--brand); }
+.disp-mini { position: relative; width: 48px; height: 52px; }
+.disp-mini i {
+  position: absolute; box-sizing: border-box; border: 2px solid var(--surface);
+  background: color-mix(in oklch, var(--muted-text) 45%, transparent); border-radius: 4px;
+}
+.disp-opt.is-active .disp-mini i { background: color-mix(in oklch, var(--brand-hi) 55%, transparent); }
+.disp-mini i.is-destaque { background: color-mix(in oklch, var(--brand-hi) 80%, transparent); }
