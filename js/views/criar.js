@@ -106,7 +106,10 @@
         <div>
           <p class="panel-title">Produtos da oferta</p>
           <div class="item-list" data-items></div>
-          <button class="btn btn-ghost btn-sm add-item" type="button" data-add>+ Adicionar produto</button>
+          <div class="item-actions">
+            <button class="btn btn-ghost btn-sm add-item" type="button" data-add>+ Adicionar produto</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-paste>📋 Colar lista</button>
+          </div>
           <p class="muted small">Clique na miniatura para escolher a imagem no banco de produtos ou enviar uma nova.</p>
         </div>
 
@@ -138,6 +141,7 @@
       obsHint: body.querySelector("[data-obs-hint]"),
       items: body.querySelector("[data-items]"),
       add: body.querySelector("[data-add]"),
+      paste: body.querySelector("[data-paste]"),
       canvas: body.querySelector("[data-canvas]"),
       center: body.querySelector("[data-center]"),
       disp: body.querySelector("[data-disp]"),
@@ -265,6 +269,109 @@
         renderItems();
         redraw();
       }
+    });
+
+    /* ----- colar lista ----- */
+
+    el.paste.addEventListener("click", () => {
+      const MAX = OC.render.MAX_ITENS;
+      const modal = OC.ui.openModal({
+        title: "Colar lista de produtos",
+        wide: true,
+        body: `
+          <p class="muted small">Cole um produto por linha, com o preço no fim (ex.: <em>Arroz beleza 1kg 4.39</em>).
+            O app procura cada um no banco de produtos. Marque até ${MAX} para esta arte: eles substituem os produtos atuais.</p>
+          <textarea class="input lista-text" data-text rows="7" placeholder="Inseticida sbp 300ml 13.99&#10;Bom ar aer 360ml 14.99&#10;…"></textarea>
+          <div class="lista-head">
+            <strong data-count></strong>
+            <button class="btn btn-ghost btn-sm" type="button" data-next hidden>Marcar os próximos ${MAX}</button>
+          </div>
+          <div class="lista-result" data-result></div>
+          <div class="modal-actions">
+            <button class="btn btn-ghost" type="button" data-cancel>Cancelar</button>
+            <button class="btn btn-primary" type="button" data-use disabled>Usar na oferta</button>
+          </div>`,
+      });
+      const m = modal.el;
+      const q = (s) => m.querySelector(s);
+      const text = q("[data-text]");
+      let linhas = [];
+      let marcadas = new Set();
+
+      function ler() {
+        OC.state.listaTexto = text.value;
+        linhas = OC.lista.parse(text.value).map((l) => ({ ...l, produto: OC.lista.match(l.nome, data.produtos) }));
+        marcadas = new Set(linhas.slice(0, MAX).map((_, i) => i));
+        desenhar();
+      }
+
+      function desenhar() {
+        const res = q("[data-result]");
+        res.innerHTML = linhas.length
+          ? linhas
+              .map((l, i) => {
+                const on = marcadas.has(i);
+                const bloqueada = !on && marcadas.size >= MAX;
+                const p = l.produto;
+                return `<label class="lista-row ${on ? "is-on" : ""} ${bloqueada ? "is-blocked" : ""}">
+                  <input type="checkbox" data-i="${i}" ${on ? "checked" : ""} ${bloqueada ? "disabled" : ""} />
+                  <span class="lista-thumb checker">${p ? `<img src="${esc(p.imagem_url)}" alt="" crossorigin="anonymous" loading="lazy" />` : "?"}</span>
+                  <span class="lista-nome">
+                    <strong>${esc(p ? p.nome : l.nome)}</strong>
+                    <small class="${p ? "muted" : "lista-warn"}">${p ? `de “${esc(l.nome)}”` : "Não achei no banco: entra sem imagem"}</small>
+                  </span>
+                  <span class="lista-preco ${l.preco ? "" : "lista-warn"}">${l.preco ? esc(OC.render.formatPreco(l.preco)) : "sem preço"}</span>
+                </label>`;
+              })
+              .join("")
+          : `<p class="muted small">Nenhuma linha lida ainda.</p>`;
+        const achados = linhas.filter((l) => l.produto).length;
+        q("[data-count]").textContent = linhas.length
+          ? `${marcadas.size} de ${MAX} marcados · ${linhas.length} linhas · ${achados} achados no banco`
+          : "";
+        const ultima = Math.max(-1, ...marcadas);
+        q("[data-next]").hidden = ultima + 1 >= linhas.length;
+        q("[data-use]").disabled = !marcadas.size;
+      }
+
+      text.addEventListener("input", ler);
+      q("[data-result]").addEventListener("change", (event) => {
+        const i = Number(event.target.dataset.i);
+        if (event.target.checked) marcadas.add(i);
+        else marcadas.delete(i);
+        desenhar();
+      });
+      q("[data-next]").addEventListener("click", () => {
+        const inicio = Math.max(-1, ...marcadas) + 1;
+        marcadas = new Set(linhas.map((_, i) => i).filter((i) => i >= inicio).slice(0, MAX));
+        desenhar();
+      });
+      q("[data-cancel]").addEventListener("click", () => modal.close());
+      q("[data-use]").addEventListener("click", () => {
+        oferta.itens = [...marcadas]
+          .sort((a, b) => a - b)
+          .map((i) => {
+            const l = linhas[i];
+            const p = l.produto;
+            return {
+              produtoId: p ? p.id : null,
+              imagemUrl: p ? p.imagem_url : "",
+              nome: p ? p.nome : l.nome,
+              preco: l.preco ? OC.render.formatPreco(l.preco) : "",
+            };
+          });
+        oferta.offset = { x: 0, y: 0 };
+        modal.close();
+        renderItems();
+        redraw();
+        const semFoto = oferta.itens.filter((it) => !it.imagemUrl).length;
+        toast(semFoto ? `${oferta.itens.length} produtos adicionados. ${semFoto} sem imagem: clique na miniatura para escolher.` : `${oferta.itens.length} produtos adicionados.`);
+      });
+
+      text.value = OC.state.listaTexto || "";
+      if (text.value) ler();
+      else desenhar();
+      text.focus();
     });
 
     el.add.addEventListener("click", () => {

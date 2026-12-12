@@ -22,6 +22,7 @@ js/config.js          Lê e valida o config.local.js
 js/auth.js            Cliente Supabase e login da equipe
 js/data.js            Produtos, categorias e templates (tabelas + Storage)
 js/render.js          Desenho da arte 1080×1920 no canvas (prévia e exportação)
+js/lista.js           "Colar lista": lê nome + preço por linha e acha o produto no banco
 js/app.js             Inicialização e rotas (#/, #/template/:id, #/criar, #/arte)
 js/views/             Telas
 supabase/setup.sql    Tabelas, buckets e permissões
