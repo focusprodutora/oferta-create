@@ -80,6 +80,14 @@
   function mount(view, body, oferta, data) {
     body.innerHTML = `
       <div class="criar-form">
+        <div class="paste-cta">
+          <span class="paste-cta-icon" aria-hidden="true">📋</span>
+          <div class="paste-cta-text">
+            <strong>Tem a lista de ofertas?</strong>
+            <span>Cole o texto e o app preenche nome, foto e preço de cada produto.</span>
+          </div>
+          <button class="btn btn-primary" type="button" data-paste>Colar lista</button>
+        </div>
         <div class="form-row">
           <label class="field grow"><span>Template</span>
             <select data-template>
@@ -106,10 +114,7 @@
         <div>
           <p class="panel-title">Produtos da oferta</p>
           <div class="item-list" data-items></div>
-          <div class="item-actions">
-            <button class="btn btn-ghost btn-sm add-item" type="button" data-add>+ Adicionar produto</button>
-            <button class="btn btn-ghost btn-sm" type="button" data-paste>📋 Colar lista</button>
-          </div>
+          <button class="btn btn-ghost btn-sm add-item" type="button" data-add>+ Adicionar produto</button>
           <p class="muted small">Clique na miniatura para escolher a imagem no banco de produtos ou enviar uma nova.</p>
         </div>
 

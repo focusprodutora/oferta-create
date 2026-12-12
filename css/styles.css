@@ -382,7 +382,6 @@ select.input, .field select { padding-right: 8px; }
 .disp-mini .o-p { width: 60%; height: 9px; background: color-mix(in oklch, var(--text) 55%, transparent); }
 
 /* ---------- Colar lista ---------- */
-.item-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .lista-text { width: 100%; min-height: 140px; resize: vertical; font-family: inherit; margin-top: 8px; }
 .lista-head { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 8px; font-size: 13px; }
 .lista-result { max-height: 40vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
@@ -398,3 +397,12 @@ select.input, .field select { padding-right: 8px; }
 .lista-nome strong, .lista-nome small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lista-preco { font-weight: 700; white-space: nowrap; }
 .lista-warn { color: var(--danger); }
+.paste-cta {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 4px;
+  border: 1px dashed var(--brand-hi); border-radius: var(--radius);
+  background: color-mix(in oklch, var(--brand) 14%, var(--surface));
+}
+.paste-cta-icon { font-size: 26px; line-height: 1; }
+.paste-cta-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted-text); }
+.paste-cta-text strong { color: var(--text); font-size: 15px; }
+@media (max-width: 560px) { .paste-cta { flex-wrap: wrap; } .paste-cta .btn { width: 100%; } }
