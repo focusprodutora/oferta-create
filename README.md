@@ -2,7 +2,11 @@
 
 Ferramenta web que gera artes de ofertas para supermercado em segundos. Envie o template de fundo, escolha a imagem do produto no banco, digite nome e preço e baixe a arte pronta em 1080×1920 (Story). Sem editar, posicionar ou escrever no Canva: automatize as ofertas do dia.
 
-## Como rodar
+## Usar online
+
+O app está publicado em **https://focusprodutora.github.io/oferta-create/** (só entra quem tem usuário criado no Supabase). Como publicar e configurar: [`docs/GITHUB-PAGES.md`](docs/GITHUB-PAGES.md).
+
+## Como rodar no computador
 
 O app é HTML, CSS e JavaScript puros: não precisa instalar nada.
 
@@ -27,6 +31,8 @@ js/app.js             Inicialização e rotas (#/, #/template/:id, #/criar, #/ar
 js/views/             Telas
 supabase/setup.sql    Tabelas, buckets e permissões
 docs/SUPABASE.md      Guia passo a passo do Supabase
+docs/GITHUB-PAGES.md  Publicação no GitHub Pages
+.github/workflows/    Deploy automático (gera o config a partir dos Secrets)
 ```
 
 ## Etapas
