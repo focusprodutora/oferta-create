@@ -40,16 +40,22 @@ jobs:
           cp -r index.html sw.js css js img _site/
           node <<'EOF'
           const fs = require("fs");
-          // Aceita o valor colado direto do config.local.js (com aspas ou vírgula no fim).
-          const clean = (v) => (v || "").trim().replace(/,$/, "").trim().replace(/^["'`]+|["'`]+$/g, "").trim();
-          let url = clean(process.env.SUPABASE_URL);
-          const key = clean(process.env.SUPABASE_ANON_KEY);
-          if (url && !/^[a-z]+:\/\//i.test(url)) url = "https://" + url;
-          try { if (url) url = new URL(url).origin; } catch (e) { fail("SUPABASE_URL inválida."); }
           const fail = (m) => { console.error("::error::" + m); process.exit(1); };
 
-          if (!url || !key) fail("Configure os secrets SUPABASE_URL e SUPABASE_ANON_KEY em Settings > Secrets and variables > Actions.");
-          if (!/^https:\/\//i.test(url)) fail("SUPABASE_URL precisa começar com https://");
+          // Aceita o valor colado de qualquer jeito do config.local.js (com aspas, vírgula,
+          // "SUPABASE_URL:" ou o comentário junto): pega só o endereço e a chave.
+          const rawUrl = (process.env.SUPABASE_URL || "").trim();
+          const rawKey = (process.env.SUPABASE_ANON_KEY || "").trim();
+          if (!rawUrl || !rawKey) fail("Configure os secrets SUPABASE_URL e SUPABASE_ANON_KEY em Settings > Secrets and variables > Actions.");
+
+          let url = "";
+          const mUrl = rawUrl.match(/https?:\/\/[A-Za-z0-9.-]+/i) || rawUrl.match(/[A-Za-z0-9-]+\.supabase\.co\b/i);
+          if (mUrl) url = mUrl[0].includes("://") ? mUrl[0] : "https://" + mUrl[0];
+          if (!/^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/i.test(url)) fail("SUPABASE_URL inválida. O valor deve ser só o endereço, ex.: https://abcd1234.supabase.co");
+          if (/abcdefghijkl|abcd1234/i.test(url)) fail("SUPABASE_URL está com o endereço de exemplo. Use o do seu projeto.");
+
+          const mKey = rawKey.match(/sb_(?:publishable|secret)_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
+          const key = mKey ? mKey[0] : rawKey.replace(/^["'`]+|["'`,]+$/g, "");
 
           // Trava de segurança: recusa a chave secreta, que ignora o RLS.
           if (/^sb_secret_/i.test(key)) fail("SUPABASE_ANON_KEY é uma chave SECRET. Use a chave publishable/anon.");
