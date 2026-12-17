@@ -56,6 +56,11 @@ jobs:
 
           const mKey = rawKey.match(/sb_(?:publishable|secret)_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
           const key = mKey ? mKey[0] : rawKey.replace(/^["'`]+|["'`,]+$/g, "");
+          // Diagnóstico sem expor a chave: só o formato do que foi colado.
+          const formato = (v) => "Formato recebido: " + v.length + " caracteres, " + v.split(".").length + " partes separadas por ponto" +
+            (/\s/.test(v) ? ", com espaço/quebra de linha" : "") + (/["'`]/.test(v) ? ", com aspas" : "") +
+            (/:/.test(v) ? ", com dois-pontos" : "") + ", começa com \"" + v.slice(0, 3) + "\". Cole só a chave (eyJ… ou sb_publishable_…).";
+          if (!mKey && !/^[A-Za-z0-9_.-]+$/.test(key)) fail("SUPABASE_ANON_KEY inválida. " + formato(rawKey));
 
           // Trava de segurança: recusa a chave secreta, que ignora o RLS.
           if (/^sb_secret_/i.test(key)) fail("SUPABASE_ANON_KEY é uma chave SECRET. Use a chave publishable/anon.");
@@ -64,7 +69,7 @@ jobs:
             try {
               const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString());
               if (payload.role !== "anon") fail("SUPABASE_ANON_KEY não é a chave anon (role: " + payload.role + "). Nunca use a service_role.");
-            } catch (e) { fail("SUPABASE_ANON_KEY inválida."); }
+            } catch (e) { fail("SUPABASE_ANON_KEY inválida. " + formato(rawKey)); }
           }
 
           const cfg = "window.OFERTA_CREATE_CONFIG = " +
