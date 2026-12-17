@@ -20,6 +20,7 @@ O app é HTML, CSS e JavaScript puros: não precisa instalar nada.
 
 ```
 index.html            Página única do app
+sw.js                 Cache local das imagens do Supabase (economiza tráfego)
 config.example.js     Modelo de configuração (sem chaves)
 css/styles.css        Tema dark (paleta Focus)
 js/config.js          Lê e valida o config.local.js
@@ -42,3 +43,11 @@ docs/GITHUB-PAGES.md  Publicação no GitHub Pages
 - [x] 3. Tela principal: templates (com marcação de áreas) e banco de produtos
 - [x] 4. Criar oferta: até 6 produtos, título, observação e pré-visualização
 - [x] 5. Arte pronta: PNG/JPG 1080×1920 e "copiar imagem + abrir WhatsApp Web"
+
+## Economia de tráfego (limite do Supabase)
+
+O plano gratuito do Supabase tem limite de tráfego por mês. Para gastar pouco:
+
+- **Cache local (`sw.js`):** cada imagem de produto e de template é baixada do Supabase **uma vez só por navegador**. Depois disso, vem do cache do próprio computador. Funciona no site publicado (https) e em `localhost`, mas não abrindo o `index.html` direto pelo arquivo.
+- **Imagens leves no envio:** o PNG do produto é reduzido para no máximo 1000 px, e o template é salvo em 1080×1920 em JPG de alta qualidade (quando isso deixa o arquivo menor).
+- **Cache de 1 ano** nos arquivos novos, já que cada arquivo tem nome único e nunca muda.

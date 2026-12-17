@@ -37,11 +37,15 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           mkdir -p _site
-          cp -r index.html css js img _site/
+          cp -r index.html sw.js css js img _site/
           node <<'EOF'
           const fs = require("fs");
-          const url = (process.env.SUPABASE_URL || "").trim();
-          const key = (process.env.SUPABASE_ANON_KEY || "").trim();
+          // Aceita o valor colado direto do config.local.js (com aspas ou vírgula no fim).
+          const clean = (v) => (v || "").trim().replace(/,$/, "").trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+          let url = clean(process.env.SUPABASE_URL);
+          const key = clean(process.env.SUPABASE_ANON_KEY);
+          if (url && !/^[a-z]+:\/\//i.test(url)) url = "https://" + url;
+          try { if (url) url = new URL(url).origin; } catch (e) { fail("SUPABASE_URL inválida."); }
           const fail = (m) => { console.error("::error::" + m); process.exit(1); };
 
           if (!url || !key) fail("Configure os secrets SUPABASE_URL e SUPABASE_ANON_KEY em Settings > Secrets and variables > Actions.");
