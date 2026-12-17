@@ -34,10 +34,26 @@
     return out;
   }
 
+  // palavras que não dizem qual é o produto
+  const VAZIAS = new Set(["de", "da", "do", "das", "dos", "com", "c", "e", "para", "p", "tipo"]);
+  // unidades sozinhas ("kg", "litros") pesam pouco; medidas com número ("600g") pesam médio
+  const UNIDADES = /^(kg|g|gr|grs|ml|l|lt|lts|litro|litros|un|und|unid|unidade|unidades|pct|pc|pcs|cx|fd|rolos?|sache|sc)$/;
+
   function tokens(text) {
     return norm(text)
       .split(/[^a-z0-9]+/)
-      .filter((t) => t.length >= 2 || /\d/.test(t));
+      .filter((t) => (t.length >= 2 || /\d/.test(t)) && !VAZIAS.has(t));
+  }
+
+  function peso(t) {
+    if (UNIDADES.test(t)) return 0.25;
+    if (/\d/.test(t)) return 0.5;
+    return 1;
+  }
+
+  /** Primeira palavra "de verdade" (nem unidade nem número): costuma ser o produto (pernil, paleta…). */
+  function principal(ts) {
+    return ts.find((t) => peso(t) === 1);
   }
 
   function lev(a, b) {
@@ -60,14 +76,21 @@
     return best;
   }
 
-  /** Semelhança 0–1 entre dois nomes (palavras em comum, aceitando abreviação e um erro de digitação). */
+  /**
+   * Semelhança 0–1 entre dois nomes (palavras em comum, aceitando abreviação e um erro de digitação).
+   * A palavra principal de um dos nomes precisa aparecer no outro: assim "Paleta suína kg"
+   * não vira "Pernil suíno kg" só por causa de "suíno kg".
+   */
   function similaridade(a, b) {
     const ta = tokens(a);
     const tb = tokens(b);
     if (!ta.length || !tb.length) return 0;
-    const sa = ta.reduce((s, t) => s + tokenScore(t, tb), 0);
-    const sb = tb.reduce((s, t) => s + tokenScore(t, ta), 0);
-    return (sa + sb) / (ta.length + tb.length);
+    const pa = principal(ta);
+    const pb = principal(tb);
+    if (pa && pb && !tokenScore(pa, tb) && !tokenScore(pb, ta)) return 0;
+    const lado = (xs, outros) => xs.reduce((s, t) => s + peso(t) * tokenScore(t, outros), 0);
+    const total = (xs) => xs.reduce((s, t) => s + peso(t), 0);
+    return (lado(ta, tb) + lado(tb, ta)) / (total(ta) + total(tb));
   }
 
   /** Produto do banco mais parecido com o nome (ou null se nenhum for parecido o bastante). */

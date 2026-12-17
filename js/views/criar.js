@@ -7,7 +7,7 @@
  */
 (function () {
   const OC = (window.OC = window.OC || {});
-  const { escapeHtml: esc, toast, normalize } = OC.ui;
+  const { escapeHtml: esc, toast } = OC.ui;
 
   const W = 1080;
   const H = 1920;
@@ -84,9 +84,10 @@
           <span class="paste-cta-icon" aria-hidden="true">📋</span>
           <div class="paste-cta-text">
             <strong>Tem a lista de ofertas?</strong>
-            <span>Cole o texto e o app preenche nome, foto e preço de cada produto.</span>
+            <span>Cole a lista e monte várias artes de uma vez, escolhendo os produtos de cada uma.</span>
           </div>
-          <button class="btn btn-primary" type="button" data-paste>Colar lista</button>
+          <a class="btn btn-primary" href="#/lote">Várias ofertas</a>
+          <button class="btn btn-outline" type="button" data-paste>Só nesta arte</button>
         </div>
         <div class="form-row">
           <label class="field grow"><span>Template</span>
@@ -478,105 +479,23 @@
 
     function openPicker(index) {
       const item = oferta.itens[index];
-      const local = { busca: "", categoriaId: "" };
-      const modal = OC.ui.openModal({
-        title: "Escolher produto",
-        wide: true,
-        body: `
-          <div class="picker-tools">
-            <input class="input" type="search" data-search placeholder="Buscar produto…" />
-            <select class="input" data-cat>
-              <option value="">Todas as categorias</option>
-              ${data.categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join("")}
-            </select>
-            <button class="btn btn-outline" type="button" data-upload>⇪ Enviar nova imagem</button>
-            <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-file />
-          </div>
-          <div class="product-grid picker-grid" data-grid></div>`,
+      OC.picker.open({
+        produtos: data.produtos,
+        categorias: data.categorias,
+        selecionadoId: item.produtoId,
+        nome: item.nome.trim(),
+        onChoose(produto) {
+          const previousNome = item.produtoId && (data.produtos.find((p) => p.id === item.produtoId) || {}).nome;
+          item.produtoId = produto.id;
+          item.imagemUrl = produto.imagem_url;
+          // preenche o nome se estava vazio ou ainda era o nome do produto anterior
+          if (!item.nome.trim() || item.nome === previousNome) item.nome = produto.nome;
+          renderItems();
+          redraw();
+          const precoInput = el.items.querySelector(`.item-row[data-index="${index}"] [data-preco]`);
+          if (precoInput && !item.preco) precoInput.focus();
+        },
       });
-      const m = modal.el;
-      const grid = m.querySelector("[data-grid]");
-
-      function list() {
-        const q = normalize(local.busca);
-        const items = data.produtos.filter(
-          (p) => (!local.categoriaId || String(p.categoria_id) === local.categoriaId) && (!q || normalize(p.nome).includes(q))
-        );
-        grid.innerHTML = items.length
-          ? items
-              .map(
-                (p) => `
-            <button class="product-card ${p.id === item.produtoId ? "is-selected" : ""}" type="button" data-id="${p.id}">
-              <span class="product-thumb checker"><img src="${esc(p.imagem_url)}" alt="" loading="lazy" crossorigin="anonymous" /></span>
-              <span class="product-name">${esc(p.nome)}</span>
-            </button>`
-              )
-              .join("")
-          : `<div class="empty-hint muted small">${data.produtos.length ? "Nenhum produto com esse filtro." : "O banco de produtos está vazio. Envie uma imagem nova."}</div>`;
-      }
-
-      function choose(produto) {
-        const previousNome = item.produtoId && (data.produtos.find((p) => p.id === item.produtoId) || {}).nome;
-        item.produtoId = produto.id;
-        item.imagemUrl = produto.imagem_url;
-        // preenche o nome se estava vazio ou ainda era o nome do produto anterior
-        if (!item.nome.trim() || item.nome === previousNome) item.nome = produto.nome;
-        modal.close();
-        renderItems();
-        redraw();
-        const precoInput = el.items.querySelector(`.item-row[data-index="${index}"] [data-preco]`);
-        if (precoInput && !item.preco) precoInput.focus();
-      }
-
-      grid.addEventListener("click", (event) => {
-        const card = event.target.closest("[data-id]");
-        if (card) choose(data.produtos.find((p) => p.id === card.dataset.id));
-      });
-      const search = m.querySelector("[data-search]");
-      search.addEventListener("input", () => {
-        local.busca = search.value;
-        list();
-      });
-      m.querySelector("[data-cat]").addEventListener("change", (event) => {
-        local.categoriaId = event.target.value;
-        list();
-      });
-
-      const fileInput = m.querySelector("[data-file]");
-      const uploadBtn = m.querySelector("[data-upload]");
-      uploadBtn.addEventListener("click", () => fileInput.click());
-      fileInput.addEventListener("change", async () => {
-        let file = fileInput.files[0];
-        fileInput.value = "";
-        if (!file) return;
-        uploadBtn.disabled = true;
-        uploadBtn.textContent = "Enviando…";
-        try {
-          if (file.type !== "image/png") file = await OC.data.toPngFile(file, file.name);
-          if (OC.recorte.autoLigado()) {
-            uploadBtn.textContent = "Tirando fundo…";
-            const r = await OC.recorte.removerFundoBranco(file).catch(() => null);
-            if (r && r.removido) file = r.file;
-            uploadBtn.textContent = "Enviando…";
-          }
-          const produto = await OC.data.createProduto({
-            nome: item.nome.trim() || OC.ui.nameFromFile(file.name),
-            categoriaId: null,
-            file,
-          });
-          data.produtos.push(produto);
-          data.produtos.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-          toast(`"${produto.nome}" salvo no banco de produtos.`, "success");
-          choose(produto);
-        } catch (error) {
-          toast(error.message, "error");
-          uploadBtn.disabled = false;
-          uploadBtn.textContent = "⇪ Enviar nova imagem";
-        }
-      });
-
-      list();
-      search.focus();
     }
 
     /* ----- gerar / limpar ----- */

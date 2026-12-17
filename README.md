@@ -29,7 +29,8 @@ js/data.js            Produtos, categorias e templates (tabelas + Storage)
 js/render.js          Desenho da arte 1080×1920 no canvas (prévia e exportação)
 js/lista.js           "Colar lista": lê nome + preço por linha e acha o produto no banco
 js/recorte.js         Tira o fundo branco das fotos de produto no envio (no navegador)
-js/app.js             Inicialização e rotas (#/, #/template/:id, #/criar, #/arte)
+js/picker.js          Janela "Escolher produto" (busca no banco, envio, Ctrl+V de imagem ou link)
+js/app.js             Inicialização e rotas (#/, #/template/:id, #/criar, #/arte, #/lote, #/artes)
 js/views/             Telas
 supabase/setup.sql    Tabelas, buckets e permissões
 docs/SUPABASE.md      Guia passo a passo do Supabase
@@ -44,6 +45,7 @@ docs/GITHUB-PAGES.md  Publicação no GitHub Pages
 - [x] 3. Tela principal: templates (com marcação de áreas) e banco de produtos
 - [x] 4. Criar oferta: até 6 produtos, título, observação e pré-visualização
 - [x] 5. Arte pronta: PNG/JPG 1080×1920 e "copiar imagem + abrir WhatsApp Web"
+- [x] 6. Várias ofertas: cola a lista uma vez, escolhe os produtos de cada arte e gera todas de uma vez
 
 ## Economia de tráfego (limite do Supabase)
 

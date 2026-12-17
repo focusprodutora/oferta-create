@@ -6,6 +6,8 @@
     "/": () => OC.views.home.render(),
     "/criar": () => OC.views.criar.render(),
     "/arte": () => OC.views.arte.render(),
+    "/lote": () => OC.views.lote.render(),
+    "/artes": () => OC.views.artes.render(),
   };
 
   let session = null;
