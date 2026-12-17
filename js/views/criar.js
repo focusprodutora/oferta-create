@@ -553,6 +553,12 @@
         uploadBtn.textContent = "Enviando…";
         try {
           if (file.type !== "image/png") file = await OC.data.toPngFile(file, file.name);
+          if (OC.recorte.autoLigado()) {
+            uploadBtn.textContent = "Tirando fundo…";
+            const r = await OC.recorte.removerFundoBranco(file).catch(() => null);
+            if (r && r.removido) file = r.file;
+            uploadBtn.textContent = "Enviando…";
+          }
           const produto = await OC.data.createProduto({
             nome: item.nome.trim() || OC.ui.nameFromFile(file.name),
             categoriaId: null,

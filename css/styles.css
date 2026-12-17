@@ -246,7 +246,10 @@ select.input, .field select { padding-right: 8px; }
 .new-cat { display: flex; gap: 8px; }
 .new-cat .input { flex: 1; min-width: 0; }
 .upload-list { display: flex; flex-direction: column; gap: 8px; }
-.upload-row { display: grid; grid-template-columns: 56px 1fr 180px auto 32px; gap: 10px; align-items: center; }
+.upload-row { display: grid; grid-template-columns: 56px 1fr 180px auto auto 32px; gap: 10px; align-items: center; }
+.upload-fundo { display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; color: var(--muted-text); white-space: nowrap; cursor: pointer; }
+.upload-fundo[hidden] { display: none; }
+.check-line { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; cursor: pointer; }
 .upload-thumb { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; }
 .upload-thumb img { max-width: 90%; max-height: 90%; }
 .upload-status { font-size: 0.75rem; color: var(--muted-text); max-width: 160px; }

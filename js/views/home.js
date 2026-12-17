@@ -36,7 +36,7 @@
           <div class="section-head">
             <div>
               <h2>2. Banco de produtos</h2>
-              <p class="muted small">Imagens PNG (de preferência sem fundo) para reutilizar nas ofertas.</p>
+              <p class="muted small">Imagens para reutilizar nas ofertas. Fundo branco é tirado automaticamente no envio.</p>
             </div>
             <div class="section-tools">
               <input class="input" type="search" id="product-search" placeholder="Buscar produto…" />
@@ -196,7 +196,7 @@
           <button class="dropzone dropzone-wide" type="button" data-pick>
             <span class="dropzone-icon" aria-hidden="true">⇪</span>
             <strong>Escolher imagens</strong>
-            <span class="muted small">PNG de preferência (sem fundo). Vários de uma vez ou arraste para cá</span>
+            <span class="muted small">PNG, JPG ou WebP. Vários de uma vez ou arraste para cá</span>
           </button>
           <input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden data-file />
           <div class="upload-defaults">
@@ -208,6 +208,10 @@
               <input class="input" type="text" placeholder="Nova categoria" data-new-cat-name />
               <button class="btn btn-outline btn-sm" type="button" data-new-cat>+ Criar</button>
             </div>
+            <label class="check-line">
+              <input type="checkbox" data-auto-fundo ${OC.recorte.autoLigado() ? "checked" : ""} />
+              Tirar fundo branco automaticamente
+            </label>
           </div>
         </div>
         <div class="link-row">
@@ -231,6 +235,11 @@
     const list = el.querySelector("[data-list]");
     const saveBtn = el.querySelector("[data-save]");
     const allCat = el.querySelector("[data-all-cat]");
+    const autoFundo = el.querySelector("[data-auto-fundo]");
+    autoFundo.addEventListener("change", () => {
+      OC.recorte.setAuto(autoFundo.checked);
+      rows.forEach((r) => r.aplicarFundo && (r.pronto = r.aplicarFundo()));
+    });
 
     async function addFiles(files) {
       for (let file of files) {
@@ -247,7 +256,7 @@
           }
         }
         if (!modal.el.isConnected) return;
-        const row = { file, url: URL.createObjectURL(file) };
+        const row = { original: file, file, url: URL.createObjectURL(file), recorte: null };
         rows.push(row);
         const div = document.createElement("div");
         div.className = "upload-row";
@@ -255,6 +264,9 @@
           <span class="upload-thumb checker"><img src="${row.url}" alt="" /></span>
           <input class="input" type="text" data-name value="${esc(OC.ui.nameFromFile(file.name))}" />
           <select class="input" data-cat>${categoriaOptions(allCat.value)}</select>
+          <label class="upload-fundo" data-fundo hidden title="Desmarque para manter a foto como veio">
+            <input type="checkbox" checked /> Sem fundo
+          </label>
           <span class="upload-status" data-status></span>
           <button class="icon-btn" type="button" data-remove aria-label="Remover">✕</button>`;
         div.querySelector("[data-remove]").addEventListener("click", () => {
@@ -263,6 +275,36 @@
           div.remove();
           saveBtn.disabled = !rows.length;
         });
+        const fundoBox = div.querySelector("[data-fundo]");
+        const thumb = div.querySelector(".upload-thumb img");
+        function usar(f) {
+          URL.revokeObjectURL(row.url);
+          row.file = f;
+          row.url = URL.createObjectURL(f);
+          thumb.src = row.url;
+        }
+        fundoBox.querySelector("input").addEventListener("change", (e) => {
+          usar(e.target.checked && row.recorte ? row.recorte : row.original);
+        });
+        row.aplicarFundo = async () => {
+          const status = div.querySelector("[data-status]");
+          if (!row.recorte) {
+            status.textContent = "Tirando fundo…";
+            try {
+              const r = await OC.recorte.removerFundoBranco(row.original);
+              row.recorte = r.removido ? r.file : false;
+            } catch (_) {
+              row.recorte = false;
+            }
+            status.textContent = "";
+            if (!div.isConnected) return;
+          }
+          fundoBox.hidden = !row.recorte;
+          const ligado = autoFundo.checked && !!row.recorte;
+          fundoBox.querySelector("input").checked = ligado;
+          usar(ligado ? row.recorte : row.original);
+        };
+        if (autoFundo.checked) row.pronto = row.aplicarFundo();
         row.el = div;
         list.appendChild(div);
       }
@@ -368,6 +410,8 @@
         status.textContent = "Enviando…";
         status.className = "upload-status";
         try {
+          await row.pronto;
+          status.textContent = "Enviando…";
           const produto = await OC.data.createProduto({
             nome: row.el.querySelector("[data-name]").value,
             categoriaId: row.el.querySelector("[data-cat]").value,

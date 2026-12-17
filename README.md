@@ -28,6 +28,7 @@ js/auth.js            Cliente Supabase e login da equipe
 js/data.js            Produtos, categorias e templates (tabelas + Storage)
 js/render.js          Desenho da arte 1080×1920 no canvas (prévia e exportação)
 js/lista.js           "Colar lista": lê nome + preço por linha e acha o produto no banco
+js/recorte.js         Tira o fundo branco das fotos de produto no envio (no navegador)
 js/app.js             Inicialização e rotas (#/, #/template/:id, #/criar, #/arte)
 js/views/             Telas
 supabase/setup.sql    Tabelas, buckets e permissões
