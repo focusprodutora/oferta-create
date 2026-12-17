@@ -9,7 +9,10 @@
   const BUCKET_TEMPLATES = "templates";
   const ART_W = 1080;
   const ART_H = 1920;
-  const MAX_PRODUCT_SIDE = 1200; // reduz PNGs muito grandes antes de enviar
+  const MAX_PRODUCT_SIDE = 1000; // reduz PNGs muito grandes antes de enviar (a arte nunca usa mais que isso)
+  const TEMPLATE_JPEG_QUALITY = 0.9;
+  // Arquivos têm nome único e nunca mudam: o navegador e a CDN podem guardar por 1 ano.
+  const CACHE_SECONDS = "31536000";
 
   function fail(prefix, error) {
     const msg = (error && error.message) || String(error);
@@ -20,6 +23,12 @@
   function publicUrl(bucket, path) {
     if (!path) return "";
     return OC.db.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+  }
+
+  /** Avisa o cache de imagens (sw.js) que estes arquivos foram excluídos. */
+  function forgetCached(urls) {
+    const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (sw) sw.postMessage({ type: "oc-esquecer", urls });
   }
 
   function newPath(ext) {
@@ -109,6 +118,29 @@
     return toPngFile(blob, name);
   }
 
+  /**
+   * Deixa o template leve antes de enviar: reduz para 1080×1920 (o tamanho da arte)
+   * e salva em JPG de alta qualidade. Só troca se o resultado ficar menor que o original.
+   */
+  async function prepareTemplateImage(file) {
+    const { img, url } = await loadImageFromFile(file);
+    try {
+      const w = Math.min(img.naturalWidth, ART_W);
+      const h = Math.round((img.naturalHeight * w) / img.naturalWidth);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff"; // fundo branco caso o PNG tenha transparência
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const jpg = await new Promise((res) => canvas.toBlob(res, "image/jpeg", TEMPLATE_JPEG_QUALITY));
+      return jpg && jpg.size < file.size ? jpg : file;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   /** Confere se o fundo é vertical 9:16. Retorna {width, height}. */
   async function checkTemplateImage(file) {
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
@@ -160,7 +192,7 @@
     if (!clean) throw new Error("Digite o nome do produto.");
     const body = await prepareProductPng(file);
     const path = newPath("png");
-    const up = await OC.db.storage.from(BUCKET_PRODUTOS).upload(path, body, { contentType: "image/png" });
+    const up = await OC.db.storage.from(BUCKET_PRODUTOS).upload(path, body, { contentType: "image/png", cacheControl: CACHE_SECONDS });
     if (up.error) fail(`Erro ao enviar a imagem de "${clean}"`, up.error);
 
     const { data, error } = await OC.db
@@ -186,6 +218,7 @@
     const { error } = await OC.db.from("produtos").delete().eq("id", produto.id);
     if (error) fail("Erro ao excluir o produto", error);
     await OC.db.storage.from(BUCKET_PRODUTOS).remove([produto.imagem_path]);
+    forgetCached([publicUrl(BUCKET_PRODUTOS, produto.imagem_path)]);
   }
 
   /* ---------- Templates ---------- */
@@ -212,9 +245,12 @@
   async function createTemplate({ nome, file, layout }) {
     const clean = (nome || "").trim();
     if (!clean) throw new Error("Dê um nome ao template.");
-    const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[file.type] || "png";
+    const body = await prepareTemplateImage(file);
+    const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[body.type] || "png";
     const path = newPath(ext);
-    const up = await OC.db.storage.from(BUCKET_TEMPLATES).upload(path, file, { contentType: file.type });
+    const up = await OC.db.storage
+      .from(BUCKET_TEMPLATES)
+      .upload(path, body, { contentType: body.type, cacheControl: CACHE_SECONDS });
     if (up.error) fail("Erro ao enviar o template", up.error);
 
     const { data, error } = await OC.db
@@ -240,6 +276,7 @@
     const { error } = await OC.db.from("templates").delete().eq("id", template.id);
     if (error) fail("Erro ao excluir o template", error);
     await OC.db.storage.from(BUCKET_TEMPLATES).remove([template.imagem_path]);
+    forgetCached([publicUrl(BUCKET_TEMPLATES, template.imagem_path)]);
   }
 
   OC.data = {
@@ -249,6 +286,7 @@
     toPngFile,
     fetchImageFromUrl,
     checkTemplateImage,
+    prepareTemplateImage,
     listCategorias,
     createCategoria,
     listProdutos,
