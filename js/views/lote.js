@@ -1,0 +1,670 @@
+/*
+ * Tela "Várias ofertas": cola a lista de produtos uma vez e distribui os itens
+ * em várias artes (ofertas) com o mesmo template. No fim gera todas de uma vez.
+ *
+ * O rascunho fica em OC.state.lote e no localStorage (não se perde com F5).
+ */
+(function () {
+  const OC = (window.OC = window.OC || {});
+  const { escapeHtml: esc, toast } = OC.ui;
+
+  const CHAVE = "oc-lote";
+  const MATIZES = [272, 150, 55, 330, 200, 100, 15, 240];
+  const cor = (i) => `oklch(72% 0.15 ${MATIZES[i % MATIZES.length]})`;
+  const PREV_W = 270;
+  const PREV_H = 480;
+
+  let seq = 0;
+  const novoId = () => Date.now().toString(36) + (seq++).toString(36);
+
+  function novoLote(templateId = null) {
+    // ajustado: o usuário já mexeu nas ofertas (aí a lista não é mais redistribuída sozinha)
+    return { texto: "", templateId, titulo: "", observacao: "", itens: [], ofertas: [], ativa: 0, porOferta: 3, ajustado: false };
+  }
+
+  function carregar() {
+    if (OC.state.lote) return OC.state.lote;
+    try {
+      const salvo = JSON.parse(localStorage.getItem(CHAVE));
+      if (salvo && Array.isArray(salvo.itens) && Array.isArray(salvo.ofertas)) return (OC.state.lote = { ...novoLote(), ...salvo });
+    } catch (_) {
+      /* rascunho corrompido: começa do zero */
+    }
+    return (OC.state.lote = novoLote());
+  }
+
+  let timerSalvar;
+  function salvar(lote) {
+    clearTimeout(timerSalvar);
+    timerSalvar = setTimeout(() => {
+      try {
+        localStorage.setItem(CHAVE, JSON.stringify(lote));
+      } catch (_) {
+        /* sem espaço: segue só na memória */
+      }
+    }, 300);
+  }
+
+  /* ---------- Regras (sem tela) ---------- */
+
+  /** Relê o texto: mantém o que o usuário já ajustou em cada linha (foto, nome, preço e oferta). */
+  function relerLista(lote, produtos) {
+    const antigos = new Map(lote.itens.map((it) => [it.key, it]));
+    const vistos = new Map();
+    lote.itens = OC.lista.parse(lote.texto).map((l) => {
+      const base = OC.ui.normalize(l.nome) || "linha";
+      const n = (vistos.get(base) || 0) + 1;
+      vistos.set(base, n);
+      const key = `${base}#${n}`;
+      const it = antigos.get(key)
+        ? { ...antigos.get(key) }
+        : { key, produtoId: null, imagemUrl: "", manual: false, nomeEditado: false, precoEditado: false, nome: "", preco: "" };
+      it.nomeLista = l.nome;
+      if (!it.precoEditado) it.preco = l.preco ? OC.render.formatPreco(l.preco) : "";
+      if (it.manual) {
+        // foto escolhida à mão: só confere se o produto ainda existe
+        const p = produtos.find((x) => x.id === it.produtoId);
+        if (p) it.imagemUrl = p.imagem_url;
+        else Object.assign(it, { manual: false, produtoId: null, imagemUrl: "" });
+      }
+      if (!it.manual) {
+        const p = OC.lista.match(l.nome, produtos);
+        it.produtoId = p ? p.id : null;
+        it.imagemUrl = p ? p.imagem_url : "";
+      }
+      if (!it.nomeEditado) {
+        const p = !it.manual && it.produtoId && produtos.find((x) => x.id === it.produtoId);
+        it.nome = p ? p.nome : l.nome;
+      }
+      return it;
+    });
+    const validas = new Set(lote.itens.map((it) => it.key));
+    lote.ofertas.forEach((o) => (o.keys = o.keys.filter((k) => validas.has(k))));
+    // Distribui sozinho quando: não há oferta com produto; a lista mudou e o usuário ainda não
+    // mexeu nas ofertas; ou a maior parte da lista é nova (colou outra lista).
+    const mudou = [...antigos.keys()].join("\n") !== lote.itens.map((it) => it.key).join("\n");
+    const novos = lote.itens.filter((it) => !antigos.has(it.key)).length;
+    const vazias = !lote.ofertas.some((o) => o.keys.length);
+    if (lote.itens.length && (vazias || (mudou && (!lote.ajustado || novos > lote.itens.length / 2)))) {
+      distribuir(lote, lote.porOferta);
+    }
+    if (lote.ativa >= lote.ofertas.length) lote.ativa = Math.max(0, lote.ofertas.length - 1);
+  }
+
+  /** Divide os itens, na ordem da lista, em ofertas de até `tamanho` (o mais equilibrado possível). */
+  function distribuir(lote, tamanho) {
+    const keys = lote.itens.map((it) => it.key);
+    const qtd = Math.max(1, Math.ceil(keys.length / tamanho));
+    const base = Math.floor(keys.length / qtd);
+    const extra = keys.length % qtd;
+    const ofertas = [];
+    let pos = 0;
+    for (let i = 0; i < qtd; i++) {
+      const n = base + (i < extra ? 1 : 0);
+      ofertas.push({ id: (lote.ofertas[i] && lote.ofertas[i].id) || novoId(), keys: keys.slice(pos, pos + n), disposicao: null });
+      pos += n;
+    }
+    lote.ofertas = ofertas;
+    lote.ativa = 0;
+    lote.porOferta = tamanho;
+    lote.ajustado = false;
+  }
+
+  /* ---------- Tela ---------- */
+
+  function render() {
+    const lote = carregar();
+    const data = { templates: [], produtos: [], categorias: [] };
+
+    const view = OC.ui.setView(`
+      <section class="page page-lote">
+        <div class="page-head">
+          <a class="link-back" href="#/criar">← Voltar</a>
+          <h1>Várias ofertas</h1>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost" type="button" data-reset>Limpar tudo</button>
+        </div>
+        <div data-body><div class="empty-hint muted">Carregando…</div></div>
+      </section>`);
+    const body = view.querySelector("[data-body]");
+
+    Promise.all([OC.data.listTemplates(), OC.data.listProdutos(), OC.data.listCategorias()])
+      .then(([templates, produtos, categorias]) => {
+        data.templates = templates.filter((t) => t.layout && t.layout.produtos);
+        data.produtos = produtos;
+        data.categorias = categorias;
+        if (!body.isConnected) return;
+        if (!data.templates.length) {
+          body.innerHTML = `
+            <div class="card placeholder">
+              <p><strong>Nenhum template pronto ainda.</strong></p>
+              <p>Na tela principal, envie um fundo e marque a área dos <strong>Produtos</strong>. Depois volte aqui.</p>
+              <a class="btn btn-primary" href="#/">Ir para a tela principal</a>
+            </div>`;
+          return;
+        }
+        if (!data.templates.some((t) => t.id === lote.templateId)) {
+          const doCriar = OC.state.oferta && OC.state.oferta.templateId;
+          lote.templateId = data.templates.some((t) => t.id === doCriar) ? doCriar : data.templates[0].id;
+        }
+        if (!lote.texto && OC.state.listaTexto) lote.texto = OC.state.listaTexto;
+        relerLista(lote, data.produtos);
+        mount(view, body, lote, data);
+      })
+      .catch((error) => {
+        body.innerHTML = `<div class="card placeholder"><p>${esc(error.message)}</p></div>`;
+      });
+  }
+
+  function mount(view, body, lote, data) {
+    const MAX = OC.render.MAX_ITENS;
+    body.innerHTML = `
+      <div class="lote">
+        <div class="lote-col">
+          <div class="card lote-card">
+            <p class="panel-title">1. Cole a lista</p>
+            <p class="muted small">Um produto por linha, com o preço no fim (ex.: <em>Pernil suíno kg 16.99</em>). O app procura a foto de cada um no banco.</p>
+            <textarea class="input lista-text" data-text rows="6" placeholder="Peixe Tilápia kg 17.99&#10;Mussarela isis fatiado 150g 9.89&#10;…"></textarea>
+            <p class="small lote-resumo" data-resumo></p>
+          </div>
+          <div class="card lote-card">
+            <div class="lote-card-head">
+              <p class="panel-title">2. Produtos</p>
+              <span class="small muted" data-dica></span>
+            </div>
+            <div class="lote-itens" data-itens></div>
+          </div>
+        </div>
+
+        <div class="lote-col">
+          <div class="card lote-card">
+            <p class="panel-title">Arte <span class="muted small">(vale para todas as ofertas)</span></p>
+            <label class="field"><span>Template</span>
+              <select data-template>
+                ${data.templates.map((t) => `<option value="${t.id}">${esc(t.nome)}</option>`).join("")}
+              </select>
+            </label>
+            <label class="field"><span>Título da campanha <span class="muted">(opcional)</span></span>
+              <input class="input" type="text" data-titulo maxlength="60" placeholder="Ex.: Quinta do Peixe e Queijo" />
+              <small class="muted" data-titulo-hint></small>
+            </label>
+            <label class="field"><span>Observação <span class="muted">(opcional)</span></span>
+              <input class="input" type="text" data-obs maxlength="90" placeholder="Ex.: Ofertas válidas do dia 05/12 a 07/12." />
+              <small class="muted" data-obs-hint></small>
+            </label>
+          </div>
+
+          <div class="card lote-card">
+            <div class="lote-card-head">
+              <p class="panel-title">3. Ofertas</p>
+              <span class="spacer"></span>
+              <span class="small muted">Redistribuir de</span>
+              <div class="seg" data-dist role="group" aria-label="Produtos por oferta">
+                ${[2, 3, 4].map((n) => `<button type="button" class="seg-btn" data-n="${n}">${n} em ${n}</button>`).join("")}
+              </div>
+            </div>
+            <div class="lote-ofertas" data-ofertas></div>
+            <button class="btn btn-outline btn-sm" type="button" data-nova>+ Nova oferta</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lote-bar">
+        <span class="small" data-status></span>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" type="button" data-gerar>Gerar ofertas</button>
+      </div>`;
+
+    const q = (s) => body.querySelector(s);
+    const el = {
+      text: q("[data-text]"),
+      resumo: q("[data-resumo]"),
+      dica: q("[data-dica]"),
+      itens: q("[data-itens]"),
+      template: q("[data-template]"),
+      titulo: q("[data-titulo]"),
+      tituloHint: q("[data-titulo-hint]"),
+      obs: q("[data-obs]"),
+      obsHint: q("[data-obs-hint]"),
+      dist: q("[data-dist]"),
+      ofertas: q("[data-ofertas]"),
+      nova: q("[data-nova]"),
+      status: q("[data-status]"),
+      gerar: q("[data-gerar]"),
+    };
+
+    const template = () => data.templates.find((t) => t.id === lote.templateId);
+    const itemPorKey = (key) => lote.itens.find((it) => it.key === key);
+    const ofertaDe = (key) => lote.ofertas.findIndex((o) => o.keys.includes(key));
+    const produtoDe = (it) => it.produtoId && data.produtos.find((p) => p.id === it.produtoId);
+    let invalidos = new Set();
+
+    function montarOferta(o) {
+      return {
+        templateId: lote.templateId,
+        titulo: lote.titulo,
+        observacao: lote.observacao,
+        disposicao: o.disposicao,
+        offset: { x: 0, y: 0 },
+        itens: o.keys.map(itemPorKey).filter(Boolean).map((it) => ({
+          produtoId: it.produtoId,
+          imagemUrl: it.imagemUrl,
+          nome: it.nome,
+          preco: it.preco,
+        })),
+      };
+    }
+
+    function mudou() {
+      salvar(lote);
+      atualizarStatus();
+      desenharPrevias();
+    }
+
+    /* ----- prévias (uma de cada vez, sempre com o estado mais novo) ----- */
+
+    const cache = new Map(); // oferta.id → { sig, img }
+    const naFila = new Set();
+    let fila = Promise.resolve();
+
+    function assinatura(oferta) {
+      return JSON.stringify([oferta, (template() || {}).id, (template() || {}).layout]);
+    }
+    function pintar(id, img) {
+      const cv = el.ofertas.querySelector(`[data-oid="${id}"] [data-prev]`);
+      if (!cv) return;
+      const ctx = cv.getContext("2d");
+      ctx.clearRect(0, 0, PREV_W, PREV_H);
+      ctx.drawImage(img, 0, 0);
+    }
+    function desenharPrevias() {
+      for (const o of lote.ofertas) {
+        const c = cache.get(o.id);
+        if (c && c.sig === assinatura(montarOferta(o))) {
+          pintar(o.id, c.img);
+          continue;
+        }
+        if (naFila.has(o.id)) continue;
+        naFila.add(o.id);
+        fila = fila
+          .then(async () => {
+            naFila.delete(o.id);
+            const atual = lote.ofertas.find((x) => x.id === o.id);
+            if (!atual || !body.isConnected) return;
+            const oferta = montarOferta(atual);
+            const sig = assinatura(oferta);
+            const pronto = cache.get(o.id);
+            if (!pronto || pronto.sig !== sig) {
+              const grande = document.createElement("canvas");
+              await OC.render.draw(grande, { ...oferta, template: template() }, { preview: true });
+              const img = document.createElement("canvas");
+              img.width = PREV_W;
+              img.height = PREV_H;
+              const ctx = img.getContext("2d");
+              ctx.imageSmoothingQuality = "high";
+              ctx.drawImage(grande, 0, 0, PREV_W, PREV_H);
+              cache.set(o.id, { sig, img });
+            }
+            pintar(o.id, cache.get(o.id).img);
+          })
+          .catch((error) => console.error(error));
+      }
+    }
+
+    /* ----- lista de produtos ----- */
+
+    function renderItens() {
+      const ativa = lote.ativa + 1;
+      el.dica.textContent = lote.itens.length ? `Clique num produto para pôr ou tirar da Oferta ${ativa}` : "";
+      el.itens.innerHTML = lote.itens.length
+        ? lote.itens
+            .map((it) => {
+              const o = ofertaDe(it.key);
+              const p = produtoDe(it);
+              const info = !it.imagemUrl
+                ? `<small class="lista-warn">Sem foto: clique na imagem para escolher</small>`
+                : it.manual
+                ? `<small class="muted">Foto escolhida: ${esc(p ? p.nome : "")}</small>`
+                : `<small class="muted">Achado no banco: ${esc(p ? p.nome : "")}</small>`;
+              return `
+              <div class="lote-item ${o === lote.ativa ? "is-on" : ""} ${o >= 0 ? "has-oferta" : ""} ${invalidos.has(it.key) ? "is-invalid" : ""}"
+                   data-key="${esc(it.key)}" ${o >= 0 ? `style="--of:${cor(o)}"` : ""}>
+                <span class="lote-badge" title="${o >= 0 ? `Na oferta ${o + 1}` : "Fora das ofertas"}">${o >= 0 ? o + 1 : "–"}</span>
+                <button class="item-thumb checker ${it.imagemUrl ? "" : "is-empty"}" type="button" data-pick title="Escolher foto">
+                  ${it.imagemUrl ? `<img src="${esc(it.imagemUrl)}" alt="" crossorigin="anonymous" loading="lazy" />` : `<span>+ Foto</span>`}
+                </button>
+                <span class="lote-item-info">
+                  <input class="input input-sm" type="text" data-nome value="${esc(it.nome)}" aria-label="Nome na arte" />
+                  ${info}
+                </span>
+                <input class="input input-sm preco" type="text" inputmode="decimal" data-preco value="${esc(it.preco)}" placeholder="R$ 0,00" aria-label="Preço" />
+              </div>`;
+            })
+            .join("")
+        : `<p class="muted small">Cole a lista acima para ver os produtos aqui.</p>`;
+      const achados = lote.itens.filter((it) => it.imagemUrl).length;
+      el.resumo.innerHTML = lote.itens.length
+        ? `<strong>${lote.itens.length}</strong> produtos lidos · ${achados} com foto` +
+          (achados < lote.itens.length ? ` · <span class="lista-warn">${lote.itens.length - achados} sem foto</span>` : "")
+        : "";
+    }
+
+    function alternar(key) {
+      if (!lote.ofertas.length) lote.ofertas.push({ id: novoId(), keys: [], disposicao: null });
+      const alvo = lote.ofertas[lote.ativa];
+      if (alvo.keys.includes(key)) {
+        alvo.keys = alvo.keys.filter((k) => k !== key);
+      } else {
+        if (alvo.keys.length >= MAX) {
+          toast(`A Oferta ${lote.ativa + 1} já tem ${MAX} produtos (o máximo por arte).`, "error");
+          return;
+        }
+        lote.ofertas.forEach((o) => (o.keys = o.keys.filter((k) => k !== key)));
+        alvo.keys.push(key);
+      }
+      lote.ajustado = true;
+      renderItens();
+      renderOfertas();
+      mudou();
+    }
+
+    el.itens.addEventListener("click", (event) => {
+      const row = event.target.closest(".lote-item");
+      if (!row) return;
+      const it = itemPorKey(row.dataset.key);
+      if (event.target.closest("[data-pick]")) return escolherFoto(it);
+      if (event.target.closest("input")) return;
+      alternar(it.key);
+    });
+    el.itens.addEventListener("input", (event) => {
+      const row = event.target.closest(".lote-item");
+      if (!row) return;
+      const it = itemPorKey(row.dataset.key);
+      if (event.target.matches("[data-nome]")) {
+        it.nome = event.target.value;
+        it.nomeEditado = true;
+      }
+      if (event.target.matches("[data-preco]")) {
+        it.preco = event.target.value;
+        it.precoEditado = true;
+      }
+      if (invalidos.delete(it.key)) row.classList.remove("is-invalid");
+      renderChips();
+      mudou();
+    });
+    el.itens.addEventListener(
+      "blur",
+      (event) => {
+        if (!event.target.matches("[data-preco]")) return;
+        const it = itemPorKey(event.target.closest(".lote-item").dataset.key);
+        it.preco = OC.render.formatPreco(it.preco);
+        event.target.value = it.preco;
+        mudou();
+      },
+      true
+    );
+
+    function escolherFoto(it) {
+      OC.picker.open({
+        produtos: data.produtos,
+        categorias: data.categorias,
+        selecionadoId: it.produtoId,
+        nome: it.nomeLista,
+        onChoose(produto) {
+          it.produtoId = produto.id;
+          it.imagemUrl = produto.imagem_url;
+          it.manual = true;
+          if (!it.nomeEditado) it.nome = it.nomeLista;
+          invalidos.delete(it.key);
+          // um produto novo no banco pode servir para outras linhas da lista
+          relerLista(lote, data.produtos);
+          renderItens();
+          renderOfertas();
+          mudou();
+        },
+      });
+    }
+
+    /* ----- ofertas ----- */
+
+    function opcoesDisposicao(o) {
+      const n = o.keys.length;
+      if (!n) return "";
+      const lista = OC.render.disposicoes(n);
+      const atual = lista.some((d) => d.id === o.disposicao) ? o.disposicao : lista[0].id;
+      if (lista.length < 2) return "";
+      return `<label class="lote-disp"><span class="small muted">Disposição</span>
+        <select class="input input-sm" data-disp>${lista
+          .map((d) => `<option value="${d.id}" ${d.id === atual ? "selected" : ""}>${esc(d.nome)}</option>`)
+          .join("")}</select></label>`;
+    }
+
+    function chips(o) {
+      return o.keys.length
+        ? `<ul class="lote-chips">${o.keys
+            .map((k) => {
+              const it = itemPorKey(k);
+              return `<li><span>${esc(it ? it.nome : k)}</span><b>${esc(it ? it.preco : "")}</b>
+                <button type="button" class="chip-x" data-tira="${esc(k)}" aria-label="Tirar da oferta">✕</button></li>`;
+            })
+            .join("")}</ul>`
+        : `<p class="muted small">Vazia. Selecione e clique nos produtos à esquerda.</p>`;
+    }
+
+    function renderChips() {
+      lote.ofertas.forEach((o) => {
+        const box = el.ofertas.querySelector(`[data-oid="${o.id}"] [data-chips]`);
+        if (box) box.innerHTML = chips(o);
+      });
+    }
+
+    function renderOfertas() {
+      el.ofertas.innerHTML = lote.ofertas
+        .map((o, i) => {
+          const ativa = i === lote.ativa;
+          const n = o.keys.length;
+          return `
+          <div class="lote-oferta ${ativa ? "is-active" : ""}" data-oid="${o.id}" style="--of:${cor(i)}">
+            <canvas class="lote-prev" width="${PREV_W}" height="${PREV_H}" data-prev aria-label="Prévia da oferta ${i + 1}"></canvas>
+            <div class="lote-oferta-body">
+              <div class="lote-oferta-head">
+                <span class="lote-badge">${i + 1}</span>
+                <strong>Oferta ${i + 1}</strong>
+                <span class="muted small">${n} produto${n === 1 ? "" : "s"}</span>
+                <span class="spacer"></span>
+                <button class="icon-btn" type="button" data-del title="Remover oferta">🗑</button>
+              </div>
+              <div data-chips>${chips(o)}</div>
+              ${opcoesDisposicao(o)}
+              ${ativa ? `<span class="tag lote-tag">Selecionada: clique nos produtos</span>` : `<button class="btn btn-ghost btn-sm" type="button" data-sel>Selecionar</button>`}
+            </div>
+          </div>`;
+        })
+        .join("");
+      el.dist.querySelectorAll("[data-n]").forEach((b) => b.classList.toggle("is-active", Number(b.dataset.n) === lote.porOferta));
+      desenharPrevias();
+    }
+
+    el.ofertas.addEventListener("click", async (event) => {
+      const card = event.target.closest(".lote-oferta");
+      if (!card) return;
+      const i = lote.ofertas.findIndex((o) => o.id === card.dataset.oid);
+      const o = lote.ofertas[i];
+      const tira = event.target.closest("[data-tira]");
+      if (tira) {
+        o.keys = o.keys.filter((k) => k !== tira.dataset.tira);
+        lote.ajustado = true;
+      } else if (event.target.closest("[data-del]")) {
+        if (o.keys.length && !(await OC.ui.confirmDialog(`Remover a Oferta ${i + 1}? Os produtos dela ficam fora das ofertas.`, { confirmText: "Remover" }))) return;
+        lote.ofertas.splice(i, 1);
+        cache.delete(o.id);
+        lote.ajustado = true;
+        if (lote.ativa >= lote.ofertas.length) lote.ativa = Math.max(0, lote.ofertas.length - 1);
+        else if (lote.ativa > i) lote.ativa--;
+      } else if (event.target.closest("select")) {
+        return;
+      } else {
+        lote.ativa = i;
+      }
+      renderItens();
+      renderOfertas();
+      mudou();
+    });
+    el.ofertas.addEventListener("change", (event) => {
+      if (!event.target.matches("[data-disp]")) return;
+      const o = lote.ofertas.find((x) => x.id === event.target.closest(".lote-oferta").dataset.oid);
+      o.disposicao = event.target.value;
+      lote.ajustado = true;
+      mudou();
+    });
+
+    el.nova.addEventListener("click", () => {
+      lote.ofertas.push({ id: novoId(), keys: [], disposicao: null });
+      lote.ativa = lote.ofertas.length - 1;
+      lote.ajustado = true;
+      renderItens();
+      renderOfertas();
+      mudou();
+      el.ofertas.lastElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+
+    el.dist.addEventListener("click", async (event) => {
+      const b = event.target.closest("[data-n]");
+      if (!b || !lote.itens.length) return;
+      const n = Number(b.dataset.n);
+      if (lote.ajustado && !(await OC.ui.confirmDialog(`Refazer as ofertas com ${n} produtos em cada, na ordem da lista?`, { confirmText: "Redistribuir" }))) return;
+      distribuir(lote, n);
+      renderItens();
+      renderOfertas();
+      mudou();
+    });
+
+    /* ----- texto, template, título, observação ----- */
+
+    let timerTexto;
+    el.text.addEventListener("input", () => {
+      lote.texto = el.text.value;
+      OC.state.listaTexto = lote.texto;
+      clearTimeout(timerTexto);
+      timerTexto = setTimeout(() => {
+        relerLista(lote, data.produtos);
+        invalidos = new Set();
+        renderItens();
+        renderOfertas();
+        mudou();
+      }, 250);
+    });
+
+    function syncTemplateFields() {
+      const layout = (template() || {}).layout || {};
+      el.titulo.disabled = !layout.titulo;
+      el.tituloHint.textContent = layout.titulo ? "" : "Este template não tem área de título marcada (o título já vem no fundo).";
+      el.obs.disabled = !layout.observacao;
+      el.obsHint.textContent = layout.observacao ? "" : "Este template não tem área de observação marcada.";
+    }
+    el.template.addEventListener("change", () => {
+      lote.templateId = el.template.value;
+      syncTemplateFields();
+      mudou();
+    });
+    el.titulo.addEventListener("input", () => {
+      lote.titulo = el.titulo.value;
+      mudou();
+    });
+    el.obs.addEventListener("input", () => {
+      lote.observacao = el.obs.value;
+      mudou();
+    });
+
+    /* ----- status e gerar ----- */
+
+    function atualizarStatus() {
+      const prontas = lote.ofertas.filter((o) => o.keys.length).length;
+      const fora = lote.itens.filter((it) => ofertaDe(it.key) < 0).length;
+      const semFoto = lote.itens.filter((it) => ofertaDe(it.key) >= 0 && !it.imagemUrl).length;
+      const partes = [`<strong>${prontas}</strong> oferta${prontas === 1 ? "" : "s"} para gerar`];
+      if (fora) partes.push(`${fora} produto${fora === 1 ? "" : "s"} fora das ofertas`);
+      if (semFoto) partes.push(`<span class="lista-warn">${semFoto} sem foto</span>`);
+      el.status.innerHTML = partes.join(" · ");
+      el.gerar.disabled = !prontas;
+      el.gerar.textContent = prontas > 1 ? `Gerar ${prontas} ofertas` : "Gerar oferta";
+    }
+
+    el.gerar.addEventListener("click", async () => {
+      const usadas = lote.ofertas.map((o, i) => ({ o, numero: i + 1 })).filter((x) => x.o.keys.length);
+      if (!usadas.length) return;
+      invalidos = new Set();
+      usadas.forEach(({ o }) =>
+        o.keys.forEach((k) => {
+          const it = itemPorKey(k);
+          if (!it.imagemUrl || !it.nome.trim() || !it.preco.trim()) invalidos.add(k);
+        })
+      );
+      if (invalidos.size) {
+        renderItens();
+        toast(`Falta foto, nome ou preço em ${invalidos.size === 1 ? "1 produto" : invalidos.size + " produtos"} (marcados em vermelho).`, "error");
+        const primeiro = el.itens.querySelector(".lote-item.is-invalid");
+        if (primeiro) primeiro.scrollIntoView({ block: "center", behavior: "smooth" });
+        return;
+      }
+      lote.itens.forEach((it) => (it.preco = OC.render.formatPreco(it.preco)));
+      el.gerar.disabled = true;
+      const tpl = template();
+      const artes = [];
+      try {
+        for (const [j, { o, numero }] of usadas.entries()) {
+          el.gerar.textContent = `Gerando ${j + 1} de ${usadas.length}…`;
+          const oferta = montarOferta(o);
+          const blob = await OC.render.exportBlob({ ...oferta, template: tpl }, "image/png");
+          if (!blob) throw new Error("O navegador não conseguiu gerar a imagem.");
+          artes.push({ numero, oferta, blob, url: URL.createObjectURL(blob) });
+        }
+      } catch (error) {
+        console.error(error);
+        artes.forEach((a) => URL.revokeObjectURL(a.url));
+        toast(
+          error && error.name === "SecurityError"
+            ? "O navegador bloqueou a exportação por causa de uma imagem externa. Recarregue a página (F5) e tente de novo."
+            : error.message,
+          "error"
+        );
+        atualizarStatus();
+        return;
+      }
+      if (OC.state.artes) OC.state.artes.lista.forEach((a) => URL.revokeObjectURL(a.url));
+      OC.state.artes = { criadaEm: new Date(), template: tpl, lista: artes };
+      salvar(lote);
+      location.hash = "#/artes";
+    });
+
+    view.querySelector("[data-reset]").onclick = async () => {
+      const ok = await OC.ui.confirmDialog("Apagar a lista e todas as ofertas montadas aqui?", { confirmText: "Limpar tudo", danger: true });
+      if (!ok) return;
+      clearTimeout(timerSalvar);
+      OC.state.lote = novoLote(lote.templateId);
+      OC.state.listaTexto = "";
+      try {
+        localStorage.removeItem(CHAVE);
+      } catch (_) {
+        /* ignora */
+      }
+      render();
+    };
+
+    /* ----- estado inicial ----- */
+
+    el.text.value = lote.texto;
+    el.template.value = lote.templateId;
+    el.titulo.value = lote.titulo;
+    el.obs.value = lote.observacao;
+    syncTemplateFields();
+    renderItens();
+    renderOfertas();
+    atualizarStatus();
+    salvar(lote);
+    if (!lote.texto) el.text.focus();
+  }
+
+  OC.views = OC.views || {};
+  OC.views.lote = { render, _regras: { relerLista, distribuir, novoLote } };
+})();
