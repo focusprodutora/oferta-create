@@ -113,6 +113,32 @@
     lote.ajustado = false;
   }
 
+  /** Itens que a oferta i pode usar: os dela, os das ofertas seguintes e os que estão fora. */
+  function disponiveis(lote, i) {
+    const usados = new Set(lote.ofertas.flatMap((o) => o.keys));
+    return [...lote.ofertas.slice(i).flatMap((o) => o.keys), ...lote.itens.map((it) => it.key).filter((k) => !usados.has(k))];
+  }
+
+  /**
+   * Muda só a quantidade da oferta i. As anteriores não mudam; as seguintes mantêm o tamanho
+   * delas (os produtos andam) e somem se ficarem vazias. O que sobrar vira oferta nova no fim.
+   */
+  function mudarQuantidade(lote, i, n) {
+    const deOfertas = lote.ofertas.slice(i).reduce((s, o) => s + o.keys.length, 0);
+    // produto de fora só entra se faltar para completar esta oferta
+    const fila = disponiveis(lote, i).slice(0, Math.max(deOfertas, n));
+    const seguintes = lote.ofertas.slice(i).map((o, j) => {
+      const antes = o.keys.length;
+      const keys = fila.splice(0, j ? antes : n);
+      return { ...o, keys, disposicao: keys.length === antes ? o.disposicao : null, sumiu: antes > 0 && !keys.length };
+    });
+    const sobra = [];
+    while (fila.length) sobra.push({ id: novoId(), keys: fila.splice(0, OC.render.MAX_ITENS), disposicao: null });
+    lote.ofertas = [...lote.ofertas.slice(0, i), ...seguintes.filter((o) => !o.sumiu).map(({ sumiu, ...o }) => o), ...sobra];
+    lote.ativa = i;
+    lote.ajustado = true;
+  }
+
   /* ---------- Tela ---------- */
 
   function render() {
@@ -198,7 +224,7 @@
             <div class="lote-card-head">
               <p class="panel-title">3. Ofertas</p>
               <span class="spacer"></span>
-              <span class="small muted">Redistribuir de</span>
+              <span class="small muted">Redistribuir todas de</span>
               <div class="seg" data-dist role="group" aria-label="Produtos por oferta">
                 ${Array.from({ length: MAX }, (_, i) => i + 1).map((n) => `<button type="button" class="seg-btn" data-n="${n}">${n} em ${n}</button>`).join("")}
               </div>
@@ -437,6 +463,15 @@
           .join("")}</select></label>`;
     }
 
+    function opcoesQuantidade(o, i) {
+      const max = disponiveis(lote, i).length;
+      const n = o.keys.length;
+      return `<label class="lote-disp"><span class="small muted">Quantidade</span>
+        <select class="input input-sm" data-qtd ${max ? "" : "disabled"}>${n ? "" : `<option value="0" selected disabled>0 produtos</option>`}${Array.from({ length: MAX }, (_, k) => k + 1)
+          .map((k) => `<option value="${k}" ${k === n ? "selected" : ""} ${k > max ? "disabled" : ""}>${k} produto${k > 1 ? "s" : ""}</option>`)
+          .join("")}</select></label>`;
+    }
+
     function chips(o) {
       return o.keys.length
         ? `<ul class="lote-chips">${o.keys
@@ -473,13 +508,13 @@
                 <button class="icon-btn" type="button" data-del title="Remover oferta">🗑</button>
               </div>
               <div data-chips>${chips(o)}</div>
-              ${opcoesDisposicao(o)}
+              <div class="lote-opcoes">${opcoesQuantidade(o, i)}${opcoesDisposicao(o)}</div>
               ${ativa ? `<span class="tag lote-tag">Selecionada: clique nos produtos</span>` : `<button class="btn btn-ghost btn-sm" type="button" data-sel>Selecionar</button>`}
             </div>
           </div>`;
         })
         .join("");
-      el.dist.querySelectorAll("[data-n]").forEach((b) => b.classList.toggle("is-active", Number(b.dataset.n) === lote.porOferta));
+      el.dist.querySelectorAll("[data-n]").forEach((b) => b.classList.toggle("is-active", !lote.ajustado && Number(b.dataset.n) === lote.porOferta));
       desenharPrevias();
     }
 
@@ -509,6 +544,14 @@
       mudou();
     });
     el.ofertas.addEventListener("change", (event) => {
+      if (event.target.matches("[data-qtd]")) {
+        const i = lote.ofertas.findIndex((x) => x.id === event.target.closest(".lote-oferta").dataset.oid);
+        mudarQuantidade(lote, i, Number(event.target.value));
+        renderItens();
+        renderOfertas();
+        mudou();
+        return;
+      }
       if (!event.target.matches("[data-disp]")) return;
       const o = lote.ofertas.find((x) => x.id === event.target.closest(".lote-oferta").dataset.oid);
       o.disposicao = event.target.value;
@@ -662,5 +705,5 @@
   }
 
   OC.views = OC.views || {};
-  OC.views.lote = { render, _regras: { relerLista, distribuir, novoLote } };
+  OC.views.lote = { render, _regras: { relerLista, distribuir, mudarQuantidade, novoLote } };
 })();
