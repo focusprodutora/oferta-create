@@ -31,6 +31,7 @@ js/lista.js           "Colar lista": lê nome + preço por linha e acha o produt
 js/recorte.js         Tira o fundo branco das fotos de produto no envio (no navegador)
 js/picker.js          Janela "Escolher produto" (busca no banco, envio, Ctrl+V de imagem ou link)
 js/observacao.js      Campo Observação: texto personalizado ou datas de validade
+js/cadastro-lista.js  "Cadastrar por lista": acha o que falta no banco e cadastra foto por foto
 js/app.js             Inicialização e rotas (#/, #/template/:id, #/criar, #/arte, #/lote, #/artes)
 js/views/             Telas
 supabase/setup.sql    Tabelas, buckets e permissões

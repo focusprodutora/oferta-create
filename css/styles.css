@@ -541,3 +541,30 @@ body:has(.lote-bar) .toast { bottom: 92px; }
 .obs-datas { display: flex; gap: 12px; flex-wrap: wrap; }
 .obs-datas label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; }
 .obs-datas .input { flex: 1; min-width: 0; }
+
+/* ---------- Cadastrar por lista ---------- */
+.cad-passo { display: flex; flex-direction: column; gap: 12px; }
+.cad { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+.cad-lado, .cad-atual { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cad-fila { display: flex; flex-direction: column; gap: 6px; max-height: 44vh; overflow: auto; }
+.cad-item {
+  display: flex; justify-content: space-between; gap: 8px; flex: none; padding: 8px 10px; text-align: left;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.cad-item.is-atual { border-color: var(--brand); background: var(--surface-2); }
+.cad-item.is-salvo { color: var(--success); cursor: default; }
+.cad-item.is-pulado { color: var(--muted-text); }
+.cad-achados { display: flex; flex-direction: column; gap: 8px; max-height: 28vh; overflow: auto; margin-top: 8px; }
+.cad-achado { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 8px; align-items: center; }
+.cad-achado img { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; }
+.cad-achado .btn { grid-column: 2; justify-self: start; }
+.cad-busca { display: flex; gap: 10px; flex-wrap: wrap; }
+.cad-busca .input { flex: 1; min-width: 150px; }
+.cad-foto { display: grid; place-items: center; height: 260px; padding: 12px; border-radius: var(--radius-sm); border: 1px dashed var(--slate); overflow: hidden; text-align: center; }
+.cad-foto img { max-width: 100%; max-height: 234px; object-fit: contain; }
+.cad-opcoes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cad-opcoes select { margin-left: auto; }
+.cad-fim { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 260px; text-align: center; }
+.cad-fim h3 { margin: 0; }
+@media (max-width: 720px) { .cad { grid-template-columns: 1fr; } .cad-fila { max-height: 22vh; } }
