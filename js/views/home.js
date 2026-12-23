@@ -41,6 +41,7 @@
             <div class="section-tools">
               <input class="input" type="search" id="product-search" placeholder="Buscar produto…" />
               <select class="input" id="product-filter"><option value="">Todas as categorias</option></select>
+              <button class="btn btn-outline" type="button" id="btn-cadastro-lista">📋 Cadastrar por lista</button>
               <button class="btn btn-outline" type="button" id="btn-upload-products">⇪ Enviar imagens</button>
             </div>
           </div>
@@ -66,6 +67,19 @@
       renderProdutos();
     });
     viewEl.querySelector("#btn-upload-products").addEventListener("click", openUploadModal);
+    const btnLista = viewEl.querySelector("#btn-cadastro-lista");
+    btnLista.disabled = true; // só depois de carregar o banco: senão tudo pareceria "faltando"
+    btnLista.addEventListener("click", () =>
+      OC.cadastroLista.open({
+        produtos: state.produtos,
+        categorias: state.categorias,
+        onSalvo(produto) {
+          state.produtos.push(produto);
+          state.produtos.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+          if (viewEl.isConnected && viewEl.querySelector("#products-list")) renderProdutos();
+        },
+      })
+    );
 
     loadAll();
   }
@@ -78,6 +92,8 @@
         OC.data.listTemplates(),
       ]);
       Object.assign(state, { categorias, produtos, templates });
+      const btnLista = document.getElementById("btn-cadastro-lista");
+      if (btnLista) btnLista.disabled = false;
     } catch (error) {
       toast(error.message, "error");
     }
