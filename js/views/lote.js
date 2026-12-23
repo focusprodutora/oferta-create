@@ -120,21 +120,24 @@
   }
 
   /**
-   * Muda só a quantidade da oferta i. As anteriores não mudam; as seguintes mantêm o tamanho
-   * delas (os produtos andam) e somem se ficarem vazias. O que sobrar vira oferta nova no fim.
+   * Muda só a quantidade da oferta i. As anteriores não mudam. Das seguintes, as que o usuário
+   * ajustou (o.fixa) mantêm o tamanho; as outras voltam ao "N em N" (lote.porOferta).
+   * Os produtos andam na ordem, e oferta que fica vazia some.
    */
   function mudarQuantidade(lote, i, n) {
     const deOfertas = lote.ofertas.slice(i).reduce((s, o) => s + o.keys.length, 0);
     // produto de fora só entra se faltar para completar esta oferta
     const fila = disponiveis(lote, i).slice(0, Math.max(deOfertas, n));
-    const seguintes = lote.ofertas.slice(i).map((o, j) => {
+    const novas = [];
+    lote.ofertas.slice(i).forEach((o, j) => {
       const antes = o.keys.length;
-      const keys = fila.splice(0, j ? antes : n);
-      return { ...o, keys, disposicao: keys.length === antes ? o.disposicao : null, sumiu: antes > 0 && !keys.length };
+      const tamanho = !j ? n : o.fixa || !antes ? antes : lote.porOferta;
+      const keys = fila.splice(0, tamanho);
+      if (antes && !keys.length) return;
+      novas.push({ ...o, keys, fixa: !j || Boolean(o.fixa), disposicao: keys.length === antes ? o.disposicao : null });
     });
-    const sobra = [];
-    while (fila.length) sobra.push({ id: novoId(), keys: fila.splice(0, OC.render.MAX_ITENS), disposicao: null });
-    lote.ofertas = [...lote.ofertas.slice(0, i), ...seguintes.filter((o) => !o.sumiu).map(({ sumiu, ...o }) => o), ...sobra];
+    while (fila.length) novas.push({ id: novoId(), keys: fila.splice(0, lote.porOferta), disposicao: null });
+    lote.ofertas = [...lote.ofertas.slice(0, i), ...novas];
     lote.ativa = i;
     lote.ajustado = true;
   }
@@ -383,9 +386,14 @@
           toast(`A Oferta ${lote.ativa + 1} já tem ${MAX} produtos (o máximo por arte).`, "error");
           return;
         }
-        lote.ofertas.forEach((o) => (o.keys = o.keys.filter((k) => k !== key)));
+        const origem = lote.ofertas.find((o) => o.keys.includes(key));
+        if (origem) {
+          origem.keys = origem.keys.filter((k) => k !== key);
+          origem.fixa = true;
+        }
         alvo.keys.push(key);
       }
+      alvo.fixa = true;
       lote.ajustado = true;
       renderItens();
       renderOfertas();
@@ -526,6 +534,7 @@
       const tira = event.target.closest("[data-tira]");
       if (tira) {
         o.keys = o.keys.filter((k) => k !== tira.dataset.tira);
+        o.fixa = true;
         lote.ajustado = true;
       } else if (event.target.closest("[data-del]")) {
         if (o.keys.length && !(await OC.ui.confirmDialog(`Remover a Oferta ${i + 1}? Os produtos dela ficam fora das ofertas.`, { confirmText: "Remover" }))) return;
@@ -550,11 +559,14 @@
         renderItens();
         renderOfertas();
         mudou();
+        // a lista foi redesenhada: devolve o foco para quem usa o teclado
+        el.ofertas.querySelector(`[data-oid="${lote.ofertas[i].id}"] [data-qtd]`).focus({ preventScroll: true });
         return;
       }
       if (!event.target.matches("[data-disp]")) return;
       const o = lote.ofertas.find((x) => x.id === event.target.closest(".lote-oferta").dataset.oid);
       o.disposicao = event.target.value;
+      o.fixa = true;
       lote.ajustado = true;
       mudou();
     });
