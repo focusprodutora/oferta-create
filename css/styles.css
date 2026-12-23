@@ -493,6 +493,7 @@ select.input, .field select { padding-right: 8px; }
   .lote-item .preco { grid-column: 3; }
   .page-lote { padding: 16px 12px 150px; gap: 16px; }
   .lote-card { padding: 14px; }
+  .lote-card .seg-btn[data-n] { padding: 6px 5px; font-size: 0.72rem; white-space: nowrap; }
   .lote-oferta { grid-template-columns: 72px minmax(0, 1fr); gap: 10px; padding: 10px; }
   .lote-prev { width: 72px; height: 128px; }
   .lote-disp { flex-direction: column; align-items: stretch; gap: 4px; width: 100%; }

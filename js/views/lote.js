@@ -19,7 +19,7 @@
 
   function novoLote(templateId = null) {
     // ajustado: o usuário já mexeu nas ofertas (aí a lista não é mais redistribuída sozinha)
-    return { texto: "", templateId, titulo: "", observacao: "", itens: [], ofertas: [], ativa: 0, porOferta: 3, ajustado: false };
+    return { texto: "", templateId, titulo: "", observacao: "", itens: [], ofertas: [], ativa: 0, porOferta: 3, exato: false, ajustado: false };
   }
 
   function carregar() {
@@ -91,7 +91,10 @@
     if (lote.ativa >= lote.ofertas.length) lote.ativa = Math.max(0, lote.ofertas.length - 1);
   }
 
-  /** Divide os itens, na ordem da lista, em ofertas de até `tamanho` (o mais equilibrado possível). */
+  /**
+   * Divide os itens, na ordem da lista, em ofertas de até `tamanho`. Sozinho, equilibra (7 de 3 → 3+2+2);
+   * se o usuário clicou em "N em N" (lote.exato), enche cada oferta e a sobra fica na última (7 de 6 → 6+1).
+   */
   function distribuir(lote, tamanho) {
     const keys = lote.itens.map((it) => it.key);
     const qtd = Math.max(1, Math.ceil(keys.length / tamanho));
@@ -100,7 +103,7 @@
     const ofertas = [];
     let pos = 0;
     for (let i = 0; i < qtd; i++) {
-      const n = base + (i < extra ? 1 : 0);
+      const n = lote.exato ? tamanho : base + (i < extra ? 1 : 0);
       ofertas.push({ id: (lote.ofertas[i] && lote.ofertas[i].id) || novoId(), keys: keys.slice(pos, pos + n), disposicao: null });
       pos += n;
     }
@@ -197,7 +200,7 @@
               <span class="spacer"></span>
               <span class="small muted">Redistribuir de</span>
               <div class="seg" data-dist role="group" aria-label="Produtos por oferta">
-                ${[2, 3, 4].map((n) => `<button type="button" class="seg-btn" data-n="${n}">${n} em ${n}</button>`).join("")}
+                ${Array.from({ length: MAX }, (_, i) => i + 1).map((n) => `<button type="button" class="seg-btn" data-n="${n}">${n} em ${n}</button>`).join("")}
               </div>
             </div>
             <div class="lote-ofertas" data-ofertas></div>
@@ -527,7 +530,8 @@
       const b = event.target.closest("[data-n]");
       if (!b || !lote.itens.length) return;
       const n = Number(b.dataset.n);
-      if (lote.ajustado && !(await OC.ui.confirmDialog(`Refazer as ofertas com ${n} produtos em cada, na ordem da lista?`, { confirmText: "Redistribuir" }))) return;
+      if (lote.ajustado && !(await OC.ui.confirmDialog(`Refazer as ofertas com ${n} produto${n > 1 ? "s" : ""} em cada, na ordem da lista?`, { confirmText: "Redistribuir" }))) return;
+      lote.exato = true;
       distribuir(lote, n);
       renderItens();
       renderOfertas();
