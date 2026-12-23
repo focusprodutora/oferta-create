@@ -23,7 +23,7 @@
       .forEach((linha) => {
         const m = linha.match(PRECO_FIM);
         const preco = m ? m[1] || m[2] : "";
-        const nome = (m ? linha.slice(0, m.index) : linha).replace(/[\s\-–:=|]+$/, "").trim();
+        const nome = (m ? linha.slice(0, m.index) : linha).replace(/[\s\-–—:=|]+$/, "").trim();
         const anterior = out[out.length - 1];
         if (!nome && preco) {
           if (anterior && !anterior.preco) anterior.preco = preco;
@@ -93,19 +93,222 @@
     return (lado(ta, tb) + lado(tb, ta)) / (total(ta) + total(tb));
   }
 
-  /** Produto do banco mais parecido com o nome (ou null se nenhum for parecido o bastante). */
-  function match(nome, produtos, minimo = 0.6) {
-    let best = null;
-    let bestScore = minimo;
-    for (const p of produtos) {
-      const s = similaridade(nome, p.nome);
-      if (s >= bestScore) {
-        best = p;
-        bestScore = s;
+  /*
+   * ---------- Achar o produto certo ----------
+   * Regra: toda palavra da lista que diz QUAL é o produto (marca, tipo, sabor) precisa estar no nome
+   * do banco, e as medidas não podem se contradizer. Se a lista diz menos que o banco ("Arroz 1kg" e
+   * o banco tem "Arroz Pop 1kg"), não escolhe sozinho: devolve as opções para a pessoa decidir.
+   */
+
+  // embalagem e conservação: não mudam qual é o produto
+  const NEUTRAS = new Set(
+    ("kg g gr grs ml l lt lts litro lata ln longneck garrafa pet vidro un und unid unidade pct pacote pc pcs cx caixa fd fardo rolo " +
+      "sache sc tp pt pote bandeja bdj bolsa saco granel resfriado resfriada congelado congelada fresco fresca original tradicional aerossol t1")
+      .split(" ")
+  );
+  // mudam o produto: se só um dos dois nomes tem, não é o mesmo
+  const DECISIVAS = ["zero", "diet", "light", "sem"];
+  // um exclui o outro
+  const OPOSTAS = [
+    [/^(resfriad|fresc)[oa]$/, /^congelad[oa]$/],
+    [/^(ln|longneck)$/, /^(lt|lata)$/],
+  ];
+  const LIGACAO = /^(de|da|do|das|dos|com|sabor|c|p|para)$/;
+
+  const singular = (t) =>
+    t.length < 4 ? t : t.replace(/(oes|aes)$/, "ao").replace(/([aeiou])s$/, "$1").replace(/([rz])es$/, "$1");
+
+  /** Nome → { palavras: [{t, ligada}], ou, medidas, porKg }. */
+  function ler(nome) {
+    const medidas = { massa: [], volume: [], conta: [] };
+    const brutos = [];
+    let texto = norm(nome).replace(/['’`´]/g, "").replace(/(\d)[.,](\d)/g, "$1.$2");
+    texto = texto.replace(/(\d+(?:\.\d+)?)\s*(kg|kilos?|quilos?|grs?|gramas?|g|mls?|litros?|lts?|l)\b/g, (_, n, u) => {
+      const v = Number(n);
+      brutos.push(v);
+      if (/^(k|q)/.test(u)) medidas.massa.push(v * 1000);
+      else if (/^g/.test(u)) medidas.massa.push(v);
+      else if (/^m/.test(u)) medidas.volume.push(v);
+      else medidas.volume.push(v * 1000);
+      return " ";
+    });
+    texto = texto.replace(/\b(?:c|com)\s*\/?\s*(\d+)\b|\b(\d+)\s*(?:rolos?|unidades|unids?|unds?|un)\b/g, (_, a, b) => {
+      medidas.conta.push(Number(a || b));
+      return " ";
+    });
+    const palavras = [];
+    const ou = []; // pares de alternativas: "aurora ou seara"
+    let ligada = false;
+    let depoisDeOu = false;
+    let porKg = false;
+    for (const bruto of texto.split(/[^a-z0-9.]+/)) {
+      const b = bruto.replace(/^\.+|\.+$/g, "");
+      if (!b) continue;
+      if (b === "ou") {
+        depoisDeOu = true;
+        continue;
       }
+      if (LIGACAO.test(b)) {
+        ligada = true;
+        continue;
+      }
+      if (b === "kg") porKg = true;
+      if (VAZIAS.has(b) || b.length < 2) continue;
+      if (depoisDeOu && palavras.length) ou.push([palavras.length - 1, palavras.length]);
+      palavras.push({ t: singular(b), ligada });
+      ligada = depoisDeOu = false;
     }
-    return best;
+    return { palavras, ou, medidas, brutos, porKg: porKg && !medidas.massa.length };
   }
 
-  OC.lista = { parse, match, similaridade };
+  /** Troca duas letras vizinhas, erra, falta ou sobra uma letra. */
+  function quaseIgual(a, b) {
+    if (Math.min(a.length, b.length) < 5 || /\d/.test(a + b)) return false;
+    // em palavra curta uma letra muda tudo: "salsa" não é "salsão"
+    if (Math.min(a.length, b.length) < 7 && /ao$/.test(a) !== /ao$/.test(b)) return false;
+    if (a === "sadia" || b === "sadia") return false; // marca; "Sadio" é outra
+    const simples = (t) => t.replace(/([^rs])\1/g, "$1"); // letra dobrada: "panetonne" = "panettone"
+    if (lev(a, b) <= 1 || simples(a) === simples(b)) return true;
+    if (a.length !== b.length) return false;
+    let i = 0;
+    while (a[i] === b[i]) i++;
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  }
+
+  /** a = palavra da lista, b = do banco. 1 = igual, 0.9 = erro de digitação, 0.8 = a abrevia b ("aer"), 0 = outra. */
+  function mesmaPalavra(a, b, ehProduto) {
+    if (a === b) return 1;
+    if (quaseIgual(a, b)) return 0.9;
+    if (/\d/.test(a + b)) return 0;
+    // o nome do produto pede mais letras: "mel" não é "melão", "coxa" não é "coxão"
+    if (a.length >= (ehProduto ? 4 : 3) && b.length - a.length >= (ehProduto ? 3 : 2) && b.startsWith(a)) return 0.8;
+    return 0;
+  }
+
+  /** "easy chef" ↔ "easychef", "cocacola" ↔ "coca cola". */
+  function juntar(xs, outras) {
+    const tem = new Set(outras.map((p) => p.t));
+    const r = [];
+    for (let i = 0; i < xs.length; i++) {
+      const junto = xs[i + 1] && xs[i].t + xs[i + 1].t;
+      if (junto && tem.has(junto)) r.push({ t: junto, ligada: xs[i++].ligada });
+      else r.push(xs[i]);
+    }
+    return r;
+  }
+
+  /** null = as medidas se contradizem; 1 = batem; 0.5 = um dos lados não diz; 0.4 = "kg" com "1kg". */
+  function compararMedidas(a, b) {
+    let bate = false;
+    for (const tipo of ["massa", "volume", "conta"]) {
+      const x = a.medidas[tipo];
+      const y = b.medidas[tipo];
+      if (!x.length || !y.length) continue;
+      if (!x.some((v) => y.includes(v))) return null;
+      bate = true;
+    }
+    if (bate) return 1;
+    const tem = (n) => n.medidas.massa.length || n.medidas.volume.length;
+    if (tem(a) && tem(b)) return null; // 500g com 500ml
+    for (const [kg, outro] of [[a, b], [b, a]]) {
+      if (!kg.porKg || !tem(outro)) continue;
+      return outro.medidas.massa.includes(1000) ? 0.4 : null;
+    }
+    return a.porKg && b.porKg ? 1 : 0.5;
+  }
+
+  /** Compara a linha da lista com um produto. null = é outro produto. */
+  function comparar(lista, banco) {
+    const medida = compararMedidas(lista, banco);
+    if (medida === null) return null;
+    const ps = lista.ou.length ? lista.palavras : juntar(lista.palavras, banco.palavras);
+    const bs = banco.ou.length ? banco.palavras : juntar(banco.palavras, lista.palavras);
+    const tem = (xs, re) => xs.some((p) => re.test(p.t));
+    if (DECISIVAS.some((d) => ps.some((p) => p.t === d) !== bs.some((p) => p.t === d))) return null;
+    if (OPOSTAS.some(([x, y]) => (tem(ps, x) && tem(bs, y)) || (tem(ps, y) && tem(bs, x)))) return null;
+
+    const usadas = new Map(); // índice no banco → nota
+    let achou = 0;
+    let erros = 0;
+    let abreviou = false; // marca abreviada pode ser outra marca ("Vita" e "Vitarella"): melhor perguntar
+    const faltou = new Set();
+    ps.forEach((p, i) => {
+      let nota = 0;
+      let onde = -1;
+      bs.forEach((b, j) => {
+        const n = mesmaPalavra(p.t, b.t, i === 0 || j === 0);
+        if (n > nota && !(usadas.get(j) >= n)) [nota, onde] = [n, j];
+      });
+      if (!nota) {
+        // número solto pode ser a medida sem a unidade ("café kimimo 250")
+        if (/^\d/.test(p.t) && banco.brutos.includes(Number(p.t))) return;
+        if (!NEUTRAS.has(p.t)) faltou.add(i);
+        return;
+      }
+      usadas.set(onde, nota);
+      if (!NEUTRAS.has(p.t)) achou++;
+      if (nota === 0.8 && !NEUTRAS.has(bs[onde].t) && (i > 0 || ps.length < 2)) abreviou = true;
+      erros += 1 - nota;
+    });
+    lista.ou.forEach(([x, y]) => faltou.has(x) !== faltou.has(y) && (faltou.delete(x), faltou.delete(y)));
+    if (faltou.size || !achou) return null;
+    // "aurora ou seara": achar uma das duas basta
+    banco.ou.forEach(([x, y]) => {
+      if (usadas.has(x) && !usadas.has(y)) usadas.set(y, 1);
+      else if (usadas.has(y) && !usadas.has(x)) usadas.set(x, 1);
+    });
+
+    const sobra = bs.map((b, j) => j).filter((j) => !usadas.has(j) && !NEUTRAS.has(bs[j].t));
+    const ultima = Math.max(...[...usadas.keys()].filter((j) => !NEUTRAS.has(bs[j].t)));
+    // a marca costuma vir no fim: palavra a mais depois da última achada é algo que a lista não disse
+    let duvida = abreviou || sobra.some((j) => j > ultima);
+    if (!usadas.has(0) && bs.length) {
+      const primeira = Math.min(...usadas.keys());
+      if (bs[primeira].ligada) return null; // "Tomate" não é "Molho de Tomate"
+      // "Toddynho 200ml" é o "Achocolatado Toddynho 200ml", mas só a medida igual dá certeza
+      if (medida !== 1 || lista.porKg || !(lista.medidas.massa.length || lista.medidas.volume.length || lista.medidas.conta.length)) duvida = true;
+    }
+    return { duvida, medida, sobra: sobra.length, resto: bs.length - usadas.size, erros };
+  }
+
+  const melhor = (a, b) => a.sobra - b.sobra || b.medida - a.medida || a.erros - b.erros || a.resto - b.resto;
+
+  const lidos = new Map(); // nome do banco → ler(nome)
+  function lerProduto(nome) {
+    if (!lidos.has(nome)) lidos.set(nome, ler(nome));
+    return lidos.get(nome);
+  }
+
+  /** Tira o traço que sobrou no fim do nome ("Arroz Pop 1kg —"). */
+  const limparNome = (nome) => String(nome || "").replace(/[\s\-–—:=|]+$/, "").trim();
+
+  /**
+   * Procura a linha da lista no banco → { produto, opcoes }.
+   * produto: o certo, ou null. opcoes: quando há mais de uma possibilidade (ou a lista não diz a marca),
+   * os produtos que podem ser, do mais provável para o menos.
+   */
+  function achar(nome, produtos) {
+    const lista = ler(nome);
+    const nada = { produto: null, opcoes: [] };
+    if (!lista.palavras.length) return nada;
+    const grupos = new Map(); // o mesmo nome cadastrado mais de uma vez conta como um produto só
+    for (const p of produtos) {
+      const r = comparar(lista, lerProduto(p.nome));
+      if (r) grupos.set(norm(limparNome(p.nome)), { ...r, produto: p });
+    }
+    const todos = [...grupos.values()].sort((a, b) => a.duvida - b.duvida || melhor(a, b));
+    if (!todos.length) return nada;
+    const certos = todos.filter((c) => !c.duvida);
+    const opcoes = todos.map((c) => c.produto);
+    if (!certos.length) return { produto: null, opcoes };
+    const [um, dois] = certos;
+    if (dois && melhor(um, dois) === 0) return { produto: null, opcoes };
+    // o escolhido só bate "mais ou menos" na medida e existe outro com a medida exata
+    if (um.medida < 0.5 && todos.some((c) => c.medida === 1)) return { produto: null, opcoes };
+    return { produto: um.produto, opcoes: [] };
+  }
+
+  const match = (nome, produtos) => achar(nome, produtos).produto;
+
+  OC.lista = { parse, achar, match, similaridade, limparNome };
 })();

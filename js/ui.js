@@ -65,7 +65,11 @@
       if (onClose) onClose();
     }
     function onKey(event) {
-      if (event.key === "Escape") close();
+      // com duas janelas abertas, fecha só a de cima
+      if (event.key === "Escape" && !event.defaultPrevented && !backdrop.nextElementSibling?.matches(".modal-backdrop")) {
+        event.preventDefault();
+        close();
+      }
     }
     document.addEventListener("keydown", onKey);
     backdrop.addEventListener("mousedown", (event) => {

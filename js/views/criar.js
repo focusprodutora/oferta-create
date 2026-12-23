@@ -297,12 +297,33 @@
       const text = q("[data-text]");
       let linhas = [];
       let marcadas = new Set();
+      const escolhas = new Map(); // nome da linha → produto escolhido na dúvida (null = nenhum destes)
+      const temDuvida = (l) => !l.produto && l.opcoes.length > 0;
 
       function ler() {
         OC.state.listaTexto = text.value;
-        linhas = OC.lista.parse(text.value).map((l) => ({ ...l, produto: OC.lista.match(l.nome, data.produtos) }));
+        linhas = OC.lista.parse(text.value).map((l) => {
+          if (escolhas.has(l.nome)) return { ...l, produto: escolhas.get(l.nome), opcoes: [] };
+          return { ...l, ...OC.lista.achar(l.nome, data.produtos) };
+        });
         marcadas = new Set(linhas.slice(0, MAX).map((_, i) => i));
         desenhar();
+      }
+
+      function perguntar(quais) {
+        if (!quais.length || document.querySelectorAll(".modal-backdrop").length > 1) return;
+        quais = quais.filter((l, i) => quais.findIndex((x) => x.nome === l.nome) === i);
+        OC.duvidas.open({
+          linhas: quais.map((l) => ({ ...l, preco: l.preco ? OC.render.formatPreco(l.preco) : "" })),
+          onPronto(respostas) {
+            respostas.forEach((produto, i) => {
+              if (produto === undefined) return;
+              escolhas.set(quais[i].nome, produto);
+              linhas.filter((l) => l.nome === quais[i].nome).forEach((l) => Object.assign(l, { produto, opcoes: [] }));
+            });
+            desenhar();
+          },
+        });
       }
 
       function desenhar() {
@@ -317,8 +338,12 @@
                   <input type="checkbox" data-i="${i}" ${on ? "checked" : ""} ${bloqueada ? "disabled" : ""} />
                   <span class="lista-thumb checker">${p ? `<img src="${esc(p.imagem_url)}" alt="" crossorigin="anonymous" loading="lazy" />` : "?"}</span>
                   <span class="lista-nome">
-                    <strong>${esc(p ? p.nome : l.nome)}</strong>
-                    <small class="${p ? "muted" : "lista-warn"}">${p ? `de “${esc(l.nome)}”` : "Não achei no banco: entra sem imagem"}</small>
+                    <strong>${esc(p ? OC.lista.limparNome(p.nome) : l.nome)}</strong>
+                    ${
+                      temDuvida(l)
+                        ? `<button class="link-duvida" type="button" data-duvida="${i}">${l.opcoes.length > 1 ? `Qual destes ${l.opcoes.length}?` : "É o que está no banco?"} Clique para escolher</button>`
+                        : `<small class="${p ? "muted" : "lista-warn"}">${p ? `de “${esc(l.nome)}”` : "Não achei no banco: entra sem imagem"}</small>`
+                    }
                   </span>
                   <span class="lista-preco ${l.preco ? "" : "lista-warn"}">${l.preco ? esc(OC.render.formatPreco(l.preco)) : "sem preço"}</span>
                 </label>`;
@@ -334,7 +359,19 @@
         q("[data-use]").disabled = !marcadas.size;
       }
 
-      text.addEventListener("input", ler);
+      let colou = false; // só pergunta sozinho ao colar
+      text.addEventListener("paste", () => (colou = true));
+      text.addEventListener("input", () => {
+        ler();
+        if (colou) perguntar(linhas.filter(temDuvida));
+        colou = false;
+      });
+      q("[data-result]").addEventListener("click", (event) => {
+        const b = event.target.closest("[data-duvida]");
+        if (!b) return;
+        event.preventDefault(); // não marca/desmarca a linha
+        perguntar([linhas[Number(b.dataset.duvida)]]);
+      });
       q("[data-result]").addEventListener("change", (event) => {
         const i = Number(event.target.dataset.i);
         if (event.target.checked) marcadas.add(i);
@@ -348,6 +385,8 @@
       });
       q("[data-cancel]").addEventListener("click", () => modal.close());
       q("[data-use]").addEventListener("click", () => {
+        const duvidas = [...marcadas].sort((a, b) => a - b).map((i) => linhas[i]).filter(temDuvida);
+        if (duvidas.length) return perguntar(duvidas);
         oferta.itens = [...marcadas]
           .sort((a, b) => a - b)
           .map((i) => {
@@ -356,7 +395,7 @@
             return {
               produtoId: p ? p.id : null,
               imagemUrl: p ? p.imagem_url : "",
-              nome: p ? p.nome : l.nome,
+              nome: p ? OC.lista.limparNome(p.nome) : l.nome,
               preco: l.preco ? OC.render.formatPreco(l.preco) : "",
             };
           });
