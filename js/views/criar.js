@@ -119,10 +119,7 @@
           <p class="muted small">Clique na miniatura para escolher a imagem no banco de produtos ou enviar uma nova.</p>
         </div>
 
-        <label class="field" data-obs-field><span>Observação <span class="muted">(opcional)</span></span>
-          <input class="input" type="text" data-obs maxlength="90" placeholder="Ex.: Ofertas válidas do dia 05/12 a 07/12." />
-          <small class="muted" data-obs-hint></small>
-        </label>
+        ${OC.observacao.HTML}
       </div>
 
       <aside class="criar-preview">
@@ -143,8 +140,6 @@
       qty: body.querySelector("[data-qty]"),
       titulo: body.querySelector("[data-titulo]"),
       tituloHint: body.querySelector("[data-titulo-hint]"),
-      obs: body.querySelector("[data-obs]"),
-      obsHint: body.querySelector("[data-obs-hint]"),
       items: body.querySelector("[data-items]"),
       add: body.querySelector("[data-add]"),
       paste: body.querySelector("[data-paste]"),
@@ -189,8 +184,7 @@
       const layout = (currentTemplate() || {}).layout || {};
       el.titulo.disabled = !layout.titulo;
       el.tituloHint.textContent = layout.titulo ? "" : "Este template não tem área de título marcada (o título já vem no fundo).";
-      el.obs.disabled = !layout.observacao;
-      el.obsHint.textContent = layout.observacao ? "" : "Este template não tem área de observação marcada.";
+      obs.setAtivo(layout.observacao);
     }
 
     /* ----- lista de produtos ----- */
@@ -410,10 +404,7 @@
       oferta.titulo = el.titulo.value;
       redraw();
     });
-    el.obs.addEventListener("input", () => {
-      oferta.observacao = el.obs.value;
-      redraw();
-    });
+    const obs = OC.observacao.ligar(body, oferta, redraw);
 
     /* ----- arrastar a grade ----- */
 
@@ -510,6 +501,8 @@
         toast(`Complete imagem, nome e preço de ${missing.length === 1 ? "1 produto" : missing.length + " produtos"} (marcados em vermelho).`, "error");
         return;
       }
+      const faltaObs = obs.validar();
+      if (faltaObs) return toast(faltaObs, "error");
       oferta.itens.forEach((it) => (it.preco = OC.render.formatPreco(it.preco)));
       const button = event.currentTarget;
       button.disabled = true;
@@ -551,7 +544,6 @@
 
     el.template.value = oferta.templateId;
     el.titulo.value = oferta.titulo;
-    el.obs.value = oferta.observacao;
     syncTemplateFields();
     renderItems();
     redraw();

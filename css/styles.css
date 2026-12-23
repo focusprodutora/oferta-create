@@ -533,3 +533,10 @@ select.input, .field select { padding-right: 8px; }
 .arte-card-acoes .btn-primary { flex: 1; }
 .artes-whats { position: fixed; right: 24px; bottom: 24px; width: min(360px, calc(100% - 48px)); z-index: 20; }
 body:has(.lote-bar) .toast { bottom: 92px; }
+
+/* ---------- Observação: personalizado ou data ---------- */
+.obs-modos { align-self: flex-start; }
+.seg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.obs-datas { display: flex; gap: 12px; flex-wrap: wrap; }
+.obs-datas label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; }
+.obs-datas .input { flex: 1; min-width: 0; }

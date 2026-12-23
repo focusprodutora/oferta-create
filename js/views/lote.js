@@ -188,10 +188,7 @@
               <input class="input" type="text" data-titulo maxlength="60" placeholder="Ex.: Quinta do Peixe e Queijo" />
               <small class="muted" data-titulo-hint></small>
             </label>
-            <label class="field"><span>Observação <span class="muted">(opcional)</span></span>
-              <input class="input" type="text" data-obs maxlength="90" placeholder="Ex.: Ofertas válidas do dia 05/12 a 07/12." />
-              <small class="muted" data-obs-hint></small>
-            </label>
+            ${OC.observacao.HTML}
           </div>
 
           <div class="card lote-card">
@@ -224,8 +221,6 @@
       template: q("[data-template]"),
       titulo: q("[data-titulo]"),
       tituloHint: q("[data-titulo-hint]"),
-      obs: q("[data-obs]"),
-      obsHint: q("[data-obs-hint]"),
       dist: q("[data-dist]"),
       ofertas: q("[data-ofertas]"),
       nova: q("[data-nova]"),
@@ -559,8 +554,7 @@
       const layout = (template() || {}).layout || {};
       el.titulo.disabled = !layout.titulo;
       el.tituloHint.textContent = layout.titulo ? "" : "Este template não tem área de título marcada (o título já vem no fundo).";
-      el.obs.disabled = !layout.observacao;
-      el.obsHint.textContent = layout.observacao ? "" : "Este template não tem área de observação marcada.";
+      obs.setAtivo(layout.observacao);
     }
     el.template.addEventListener("change", () => {
       lote.templateId = el.template.value;
@@ -571,10 +565,7 @@
       lote.titulo = el.titulo.value;
       mudou();
     });
-    el.obs.addEventListener("input", () => {
-      lote.observacao = el.obs.value;
-      mudou();
-    });
+    const obs = OC.observacao.ligar(body, lote, mudou);
 
     /* ----- status e gerar ----- */
 
@@ -607,6 +598,8 @@
         if (primeiro) primeiro.scrollIntoView({ block: "center", behavior: "smooth" });
         return;
       }
+      const faltaObs = obs.validar();
+      if (faltaObs) return toast(faltaObs, "error");
       lote.itens.forEach((it) => (it.preco = OC.render.formatPreco(it.preco)));
       el.gerar.disabled = true;
       const tpl = template();
@@ -656,7 +649,6 @@
     el.text.value = lote.texto;
     el.template.value = lote.templateId;
     el.titulo.value = lote.titulo;
-    el.obs.value = lote.observacao;
     syncTemplateFields();
     renderItens();
     renderOfertas();
