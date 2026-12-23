@@ -38,8 +38,9 @@
       const chave = normalize(nome);
       if (!chave || vistos.has(chave)) continue;
       vistos.add(chave);
-      const produto = OC.lista.match(nome, produtos);
-      if (produto) achados.push({ nome, produto });
+      const r = OC.lista.achar(nome, produtos);
+      const produto = r.produto || r.opcoes[0];
+      if (produto) achados.push({ nome, produto, parecido: !r.produto });
       else faltam.push(nome);
     }
     return { faltam, achados };
@@ -159,7 +160,7 @@
           (a, i) => `
           <div class="cad-achado">
             <img class="checker" src="${esc(a.produto.imagem_url)}" alt="" crossorigin="anonymous" loading="lazy" />
-            <span>${esc(a.nome)}<br /><small class="muted">usa: ${esc(a.produto.nome)}</small></span>
+            <span>${esc(a.nome)}<br /><small class="muted">${a.parecido ? "parecido com" : "usa"}: ${esc(OC.lista.limparNome(a.produto.nome))}</small></span>
             <button type="button" class="btn btn-ghost btn-sm" data-mesmo="${i}" title="Não é o mesmo produto: cadastrar com outra foto">Não é esse</button>
           </div>`
         )

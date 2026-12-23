@@ -68,13 +68,14 @@
         else Object.assign(it, { manual: false, produtoId: null, imagemUrl: "" });
       }
       if (!it.manual) {
-        const p = OC.lista.match(l.nome, produtos);
-        it.produtoId = p ? p.id : null;
-        it.imagemUrl = p ? p.imagem_url : "";
-      }
+        const r = OC.lista.achar(l.nome, produtos);
+        it.produtoId = r.produto ? r.produto.id : null;
+        it.imagemUrl = r.produto ? r.produto.imagem_url : "";
+        it.opcoes = it.nenhum ? [] : r.opcoes.map((p) => p.id); // mais de um serve: a pessoa escolhe
+      } else it.opcoes = [];
       if (!it.nomeEditado) {
-        const p = !it.manual && it.produtoId && produtos.find((x) => x.id === it.produtoId);
-        it.nome = p ? p.nome : l.nome;
+        const p = (!it.manual || it.nomeDoBanco) && it.produtoId && produtos.find((x) => x.id === it.produtoId);
+        it.nome = p ? OC.lista.limparNome(p.nome) : l.nome;
       }
       return it;
     });
@@ -264,6 +265,7 @@
     const itemPorKey = (key) => lote.itens.find((it) => it.key === key);
     const ofertaDe = (key) => lote.ofertas.findIndex((o) => o.keys.includes(key));
     const produtoDe = (it) => it.produtoId && data.produtos.find((p) => p.id === it.produtoId);
+    const temDuvida = (it) => !it.imagemUrl && Boolean(it.opcoes && it.opcoes.length);
     let invalidos = new Set();
 
     function montarOferta(o) {
@@ -348,11 +350,13 @@
             .map((it) => {
               const o = ofertaDe(it.key);
               const p = produtoDe(it);
-              const info = !it.imagemUrl
+              const info = temDuvida(it)
+                ? `<button class="link-duvida" type="button" data-duvida>${it.opcoes.length > 1 ? `Qual destes ${it.opcoes.length}?` : "É o que está no banco?"} Clique para escolher</button>`
+                : !it.imagemUrl
                 ? `<small class="lista-warn">Sem foto: clique na imagem para escolher</small>`
                 : it.manual
                 ? `<small class="muted">Foto escolhida: ${esc(p ? p.nome : "")}</small>`
-                : `<small class="muted">Achado no banco: ${esc(p ? p.nome : "")}</small>`;
+                : `<small class="muted">Achado no banco: ${esc(p ? OC.lista.limparNome(p.nome) : "")}</small>`;
               return `
               <div class="lote-item ${o === lote.ativa ? "is-on" : ""} ${o >= 0 ? "has-oferta" : ""} ${invalidos.has(it.key) ? "is-invalid" : ""}"
                    data-key="${esc(it.key)}" ${o >= 0 ? `style="--of:${cor(o)}"` : ""}>
@@ -370,9 +374,12 @@
             .join("")
         : `<p class="muted small">Cole a lista acima para ver os produtos aqui.</p>`;
       const achados = lote.itens.filter((it) => it.imagemUrl).length;
+      const duvidas = lote.itens.filter(temDuvida).length;
+      const semFoto = lote.itens.length - achados - duvidas;
       el.resumo.innerHTML = lote.itens.length
         ? `<strong>${lote.itens.length}</strong> produtos lidos · ${achados} com foto` +
-          (achados < lote.itens.length ? ` · <span class="lista-warn">${lote.itens.length - achados} sem foto</span>` : "")
+          (duvidas ? ` · <button class="link-duvida" type="button" data-duvidas>${duvidas} para você escolher</button>` : "") +
+          (semFoto ? ` · <span class="lista-warn">${semFoto} sem foto</span>` : "")
         : "";
     }
 
@@ -404,7 +411,8 @@
       const row = event.target.closest(".lote-item");
       if (!row) return;
       const it = itemPorKey(row.dataset.key);
-      if (event.target.closest("[data-pick]")) return escolherFoto(it);
+      if (event.target.closest("[data-duvida]")) return perguntar([it]);
+      if (event.target.closest("[data-pick]")) return temDuvida(it) ? perguntar([it]) : escolherFoto(it);
       if (event.target.closest("input")) return;
       alternar(it.key);
     });
@@ -436,6 +444,37 @@
       true
     );
 
+    /** Mostra os produtos possíveis das linhas em dúvida para a pessoa escolher. */
+    function perguntar(itens) {
+      if (!itens.length || document.querySelector(".modal-backdrop")) return;
+      // a mesma linha repetida na lista: pergunta uma vez e vale para todas
+      itens = itens.filter((it, i) => itens.findIndex((x) => x.nomeLista === it.nomeLista) === i);
+      OC.duvidas.open({
+        linhas: itens.map((it) => ({
+          nome: it.nomeLista,
+          preco: it.preco,
+          opcoes: it.opcoes.map((id) => data.produtos.find((p) => p.id === id)).filter(Boolean),
+        })),
+        onPronto(respostas) {
+          respostas.forEach((produto, i) => {
+            if (produto === undefined) return;
+            lote.itens.filter((it) => it.nomeLista === itens[i].nomeLista && temDuvida(it)).forEach((it) => {
+              if (produto) Object.assign(it, { produtoId: produto.id, imagemUrl: produto.imagem_url, manual: true, nomeDoBanco: true });
+              else it.nenhum = true;
+              invalidos.delete(it.key);
+            });
+          });
+          relerLista(lote, data.produtos);
+          renderItens();
+          renderOfertas();
+          mudou();
+        },
+      });
+    }
+    el.resumo.addEventListener("click", (event) => {
+      if (event.target.closest("[data-duvidas]")) perguntar(lote.itens.filter(temDuvida));
+    });
+
     function escolherFoto(it) {
       OC.picker.open({
         produtos: data.produtos,
@@ -446,6 +485,7 @@
           it.produtoId = produto.id;
           it.imagemUrl = produto.imagem_url;
           it.manual = true;
+          it.nomeDoBanco = false;
           if (!it.nomeEditado) it.nome = it.nomeLista;
           invalidos.delete(it.key);
           // um produto novo no banco pode servir para outras linhas da lista
@@ -596,6 +636,8 @@
     /* ----- texto, template, título, observação ----- */
 
     let timerTexto;
+    let colou = false; // só pergunta sozinho ao colar; digitando, a janela atrapalharia
+    el.text.addEventListener("paste", () => (colou = true));
     el.text.addEventListener("input", () => {
       lote.texto = el.text.value;
       OC.state.listaTexto = lote.texto;
@@ -606,6 +648,8 @@
         renderItens();
         renderOfertas();
         mudou();
+        if (colou) perguntar(lote.itens.filter(temDuvida));
+        colou = false;
       }, 250);
     });
 
@@ -631,9 +675,12 @@
     function atualizarStatus() {
       const prontas = lote.ofertas.filter((o) => o.keys.length).length;
       const fora = lote.itens.filter((it) => ofertaDe(it.key) < 0).length;
-      const semFoto = lote.itens.filter((it) => ofertaDe(it.key) >= 0 && !it.imagemUrl).length;
+      const usados = lote.itens.filter((it) => ofertaDe(it.key) >= 0);
+      const duvidas = usados.filter(temDuvida).length;
+      const semFoto = usados.filter((it) => !it.imagemUrl).length - duvidas;
       const partes = [`<strong>${prontas}</strong> oferta${prontas === 1 ? "" : "s"} para gerar`];
       if (fora) partes.push(`${fora} produto${fora === 1 ? "" : "s"} fora das ofertas`);
+      if (duvidas) partes.push(`${duvidas} para você escolher`);
       if (semFoto) partes.push(`<span class="lista-warn">${semFoto} sem foto</span>`);
       el.status.innerHTML = partes.join(" · ");
       el.gerar.disabled = !prontas;
@@ -643,6 +690,8 @@
     el.gerar.addEventListener("click", async () => {
       const usadas = lote.ofertas.map((o, i) => ({ o, numero: i + 1 })).filter((x) => x.o.keys.length);
       if (!usadas.length) return;
+      const duvidas = usadas.flatMap(({ o }) => o.keys.map(itemPorKey)).filter(temDuvida);
+      if (duvidas.length) return perguntar(duvidas);
       invalidos = new Set();
       usadas.forEach(({ o }) =>
         o.keys.forEach((k) => {

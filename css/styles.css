@@ -416,6 +416,23 @@ select.input, .field select { padding-right: 8px; }
 .picker-status.is-error { color: var(--danger); }
 .picker-grid { margin-top: 12px; }
 
+/* ---------- Qual é o produto? (dúvidas da lista) ---------- */
+.duvida { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 12px 12px; margin: 0; min-width: 0; }
+.duvida legend { padding: 0 6px; }
+.duvida-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; padding: 3px; }
+.duvida-nenhum { display: grid; place-items: center; min-height: 80px; color: var(--muted-text); }
+.duvida-acoes { position: sticky; bottom: 0; z-index: 1; margin: 0 -22px -22px; padding: 14px 22px; background: var(--surface); border-top: 1px solid var(--line); }
+.duvida-acoes [data-falta] { margin-right: auto; }
+.duvida-acoes .btn { white-space: nowrap; }
+@media (max-width: 560px) {
+  .duvida { padding: 4px 8px 8px; }
+  .duvida-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .duvida-acoes { flex-wrap: wrap; }
+  .duvida-acoes [data-falta]:not(:empty) { width: 100%; }
+  .duvida-acoes .btn { padding-inline: 12px; font-size: 0.85rem; }
+}
+.link-duvida { background: none; border: 0; padding: 0; font: inherit; font-size: 0.75rem; font-weight: 700; color: var(--brand-hi); text-decoration: underline; cursor: pointer; text-align: left; }
+
 /* ---------- Várias ofertas ---------- */
 .page-lote { max-width: 1320px; padding-bottom: 110px; }
 .lote { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
