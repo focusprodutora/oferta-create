@@ -56,6 +56,8 @@
           <span class="spacer"></span>
           <button class="btn btn-primary" type="button" data-baixar="png">⤓ Baixar PNG</button>
           <button class="btn btn-outline" type="button" data-baixar="jpg">⤓ Baixar JPG</button>
+          <button class="btn btn-outline" type="button" data-pdf="a4" title="PDF: uma oferta por folha A4">⤓ Baixar A4</button>
+          <button class="btn btn-outline" type="button" data-pdf="a5" title="PDF: duas ofertas por folha A4 deitada">⤓ Baixar A5</button>
           <button class="btn btn-outline" type="button" data-whats>Abrir WhatsApp Web</button>
         </div>
         <p class="small muted artes-dica" data-dica hidden>O navegador pode perguntar se este site pode baixar vários arquivos: clique em <strong>Permitir</strong>.</p>
@@ -93,7 +95,7 @@
     const arteDe = (el) => artes.find((a) => a.numero === Number(el.closest(".arte-card").dataset.n));
     const conta = view.querySelector("[data-conta]");
     const todas = view.querySelector("[data-todas]");
-    const botoesLote = view.querySelectorAll("[data-baixar]");
+    const botoesLote = view.querySelectorAll("[data-baixar], [data-pdf]");
 
     function atualizar() {
       conta.textContent = `${marcadas.size} de ${artes.length} marcada${artes.length > 1 ? "s" : ""}`;
@@ -158,7 +160,30 @@
       }
     });
 
-    botoesLote.forEach((botao) =>
+    view.querySelectorAll("[data-pdf]").forEach((botao) =>
+      botao.addEventListener("click", async () => {
+        const formato = botao.dataset.pdf;
+        const lista = artes.filter((a) => marcadas.has(a.numero));
+        const texto = botao.textContent;
+        botoesLote.forEach((b) => (b.disabled = true));
+        botao.textContent = "Montando PDF…";
+        try {
+          const { w, h } = OC.render.FORMATS.story;
+          const jpgs = [];
+          for (const a of lista) jpgs.push({ blob: await blobDe(a, "jpg"), w, h });
+          const nome = fileName(pacote, lista[0], "pdf").replace(/-\d+\.pdf$/, `-${formato.toUpperCase()}.pdf`);
+          download(await OC.pdf.montar(jpgs, formato), nome);
+          toast(`PDF ${formato.toUpperCase()} baixado.`, "success");
+        } catch (error) {
+          toast("Não foi possível montar o PDF: " + error.message, "error");
+        } finally {
+          botao.textContent = texto;
+          atualizar();
+        }
+      })
+    );
+
+    view.querySelectorAll("[data-baixar]").forEach((botao) =>
       botao.addEventListener("click", async () => {
         const ext = botao.dataset.baixar;
         const lista = artes.filter((a) => marcadas.has(a.numero));
