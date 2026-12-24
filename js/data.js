@@ -15,7 +15,9 @@
   const CACHE_SECONDS = "31536000";
 
   function fail(prefix, error) {
-    const msg = (error && error.message) || String(error);
+    let msg = (error && error.message) || String(error);
+    if (/failed to fetch|networkerror|load failed/i.test(msg)) msg = "sem conexão. Confira a internet e tente de novo.";
+    else if (/jwt expired/i.test(msg)) msg = "o login expirou. Saia e entre de novo.";
     console.error(prefix, error);
     throw new Error(`${prefix}: ${msg}`);
   }
@@ -113,7 +115,12 @@
     if (!blob.type.startsWith("image/")) {
       throw new Error("O link não aponta direto para uma imagem. No Google Imagens, abra a imagem e use “Copiar endereço da imagem”.");
     }
-    let name = decodeURIComponent(url.pathname.split("/").pop() || "");
+    let name = url.pathname.split("/").pop() || "";
+    try {
+      name = decodeURIComponent(name);
+    } catch (_) {
+      /* link com "%" solto: usa como está */
+    }
     if (!/[a-z]/i.test(name.replace(/\.[^.]+$/, ""))) name = "produto";
     return toPngFile(blob, name);
   }
@@ -179,12 +186,21 @@
   /* ---------- Produtos ---------- */
 
   async function listProdutos() {
-    const { data, error } = await OC.db
-      .from("produtos")
-      .select("id, nome, categoria_id, imagem_path, created_at")
-      .order("nome");
-    if (error) fail("Erro ao carregar produtos", error);
-    return data.map((p) => ({ ...p, imagem_url: publicUrl(BUCKET_PRODUTOS, p.imagem_path) }));
+    // o Supabase devolve no máximo 1000 linhas por vez: busca em páginas até completar
+    const PAGINA = 1000;
+    const todos = [];
+    for (;;) {
+      const { data, error, count } = await OC.db
+        .from("produtos")
+        .select("id, nome, categoria_id, imagem_path, created_at", { count: "exact" })
+        .order("nome")
+        .order("id")
+        .range(todos.length, todos.length + PAGINA - 1);
+      if (error) fail("Erro ao carregar produtos", error);
+      todos.push(...data);
+      if (!data.length || todos.length >= count) break;
+    }
+    return todos.map((p) => ({ ...p, imagem_url: publicUrl(BUCKET_PRODUTOS, p.imagem_path) }));
   }
 
   async function createProduto({ nome, categoriaId, file }) {

@@ -9,6 +9,7 @@ config.local.js
 Thumbs.db
 desktop.ini
 .vscode/
+.claude/
 .idea/
 *.log
 node_modules/

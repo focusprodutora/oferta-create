@@ -16,6 +16,7 @@
     const modal = OC.ui.openModal({
       title: linhas.length === 1 ? "Qual é o produto?" : `Quais são os produtos? (${linhas.length})`,
       wide: true,
+      segura: () => respostas.some((r) => r !== undefined),
       body: `
         <p class="muted small">A lista não diz qual é a marca ou o tipo. Clique no produto certo.</p>
         ${linhas

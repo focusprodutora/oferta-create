@@ -3,10 +3,12 @@
  */
 (function () {
   const OC = (window.OC = window.OC || {});
-  const { escapeHtml: esc, toast, normalize } = OC.ui;
+  const { escapeHtml: esc, toast } = OC.ui;
 
   const state = { categorias: [], produtos: [], templates: [], busca: "", categoriaId: "" };
   let viewEl = null;
+  // a pessoa pode trocar de tela enquanto algo ainda carrega ou salva
+  const naTela = () => Boolean(viewEl && viewEl.querySelector("#products-list"));
 
   /* ---------- Render ---------- */
 
@@ -76,10 +78,15 @@
         onSalvo(produto) {
           state.produtos.push(produto);
           state.produtos.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-          if (viewEl.isConnected && viewEl.querySelector("#products-list")) renderProdutos();
+          renderProdutos();
         },
       })
     );
+
+    viewEl.querySelector("#products-list").addEventListener("click", (event) => {
+      const card = event.target.closest(".product-card");
+      if (card) openEditModal(state.produtos.find((p) => p.id === card.dataset.id));
+    });
 
     loadAll();
   }
@@ -95,9 +102,13 @@
       const btnLista = document.getElementById("btn-cadastro-lista");
       if (btnLista) btnLista.disabled = false;
     } catch (error) {
-      toast(error.message, "error");
+      if (!naTela()) return;
+      viewEl.querySelector("#templates-count").textContent = "…";
+      viewEl.querySelectorAll("#templates-list .template-card, #templates-list .empty-hint").forEach((el) => el.remove());
+      OC.ui.falhaAoCarregar(viewEl.querySelector("#products-list"), error.message, render);
+      return;
     }
-    if (!viewEl || !viewEl.isConnected) return;
+    if (!naTela()) return;
     renderTemplates();
     renderFilter();
     renderProdutos();
@@ -143,6 +154,7 @@
   }
 
   function renderFilter() {
+    if (!naTela()) return;
     const filter = viewEl.querySelector("#product-filter");
     filter.innerHTML =
       `<option value="">Todas as categorias</option>` +
@@ -152,14 +164,14 @@
   }
 
   function filteredProdutos() {
-    const q = normalize(state.busca);
     return state.produtos.filter((p) => {
       if (state.categoriaId && String(p.categoria_id) !== state.categoriaId) return false;
-      return !q || normalize(p.nome).includes(q);
+      return OC.ui.contem(p.nome, state.busca);
     });
   }
 
   function renderProdutos() {
+    if (!naTela()) return;
     const grid = viewEl.querySelector("#products-list");
     if (!state.produtos.length) {
       grid.innerHTML = `<div class="empty-hint muted small">Nenhum produto cadastrado ainda. Clique em <strong>Enviar imagens</strong>.</div>`;
@@ -180,9 +192,6 @@
         </button>`
       )
       .join("");
-    grid.querySelectorAll(".product-card").forEach((card) =>
-      card.addEventListener("click", () => openEditModal(state.produtos.find((p) => p.id === card.dataset.id)))
-    );
   }
 
   /* ---------- Templates: envio ---------- */
@@ -204,9 +213,11 @@
 
   function openUploadModal() {
     const rows = []; // { file, url }
+    let enviando = false;
     const modal = OC.ui.openModal({
       title: "Enviar imagens de produtos",
       wide: true,
+      segura: () => rows.length > 0, // um clique fora não joga fora as fotos já escolhidas
       body: `
         <div class="upload-top">
           <button class="dropzone dropzone-wide" type="button" data-pick>
@@ -289,7 +300,7 @@
           rows.splice(rows.indexOf(row), 1);
           URL.revokeObjectURL(row.url);
           div.remove();
-          saveBtn.disabled = !rows.length;
+          saveBtn.disabled = enviando || !rows.length;
         });
         const fundoBox = div.querySelector("[data-fundo]");
         const thumb = div.querySelector(".upload-thumb img");
@@ -324,7 +335,7 @@
         row.el = div;
         list.appendChild(div);
       }
-      saveBtn.disabled = !rows.length;
+      saveBtn.disabled = enviando || !rows.length;
     }
 
     /* Link da imagem */
@@ -418,11 +429,17 @@
     });
 
     saveBtn.addEventListener("click", async () => {
+      enviando = true;
       saveBtn.disabled = true;
       saveBtn.textContent = "Enviando…";
       let ok = 0;
+      let falhas = 0;
       for (const row of [...rows]) {
+        if (!el.isConnected) break; // fechou a janela: não envia o resto
+        if (!rows.includes(row)) continue; // tirada da lista durante o envio
         const status = row.el.querySelector("[data-status]");
+        const tirar = row.el.querySelector("[data-remove]");
+        tirar.disabled = true;
         status.textContent = "Enviando…";
         status.className = "upload-status";
         try {
@@ -439,10 +456,13 @@
           URL.revokeObjectURL(row.url);
           row.el.remove();
         } catch (error) {
+          falhas++;
+          tirar.disabled = false;
           status.textContent = error.message;
           status.className = "upload-status is-error";
         }
       }
+      enviando = false;
       state.produtos.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
       renderProdutos();
       if (ok) toast(`${ok} produto${ok === 1 ? "" : "s"} salvo${ok === 1 ? "" : "s"}.`, "success");
@@ -450,7 +470,7 @@
         modal.close();
       } else {
         saveBtn.disabled = false;
-        saveBtn.textContent = "Tentar novamente";
+        saveBtn.textContent = falhas ? "Tentar novamente" : "Salvar produtos";
       }
     });
   }
@@ -477,9 +497,11 @@
         </div>`,
     });
     const el = modal.el;
-    el.querySelector("[data-save]").addEventListener("click", async () => {
+    el.querySelector("[data-save]").addEventListener("click", async (event) => {
+      const botao = event.currentTarget;
       const nome = el.querySelector("[data-name]").value;
       const categoriaId = el.querySelector("[data-cat]").value;
+      botao.disabled = true;
       try {
         await OC.data.updateProduto(produto.id, { nome, categoriaId });
         produto.nome = nome.trim();
@@ -489,6 +511,7 @@
         modal.close();
         toast("Produto atualizado.", "success");
       } catch (error) {
+        botao.disabled = false;
         toast(error.message, "error");
       }
     });
