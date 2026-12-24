@@ -4,7 +4,7 @@
  */
 (function () {
   const OC = (window.OC = window.OC || {});
-  const { escapeHtml: esc, toast, normalize } = OC.ui;
+  const { escapeHtml: esc, toast } = OC.ui;
 
   /**
    * opts:
@@ -41,10 +41,8 @@
     const fileInput = m.querySelector("[data-file]");
 
     function list() {
-      const q = normalize(local.busca);
-      let items = produtos.filter(
-        (p) => (!local.categoriaId || String(p.categoria_id) === local.categoriaId) && (!q || normalize(p.nome).includes(q))
-      );
+      const q = local.busca.trim();
+      let items = produtos.filter((p) => (!local.categoriaId || String(p.categoria_id) === local.categoriaId) && OC.ui.contem(p.nome, q));
       // sem busca: os mais parecidos com o nome do item primeiro
       if (!q && nome && OC.lista) {
         const score = new Map(items.map((p) => [p.id, OC.lista.similaridade(nome, p.nome)]));
@@ -86,6 +84,7 @@
           const r = await OC.recorte.removerFundoBranco(file).catch(() => null);
           if (r && r.removido) file = r.file;
         }
+        if (!m.isConnected) return; // fechou a janela (ou escolheu outro produto): não cadastra
         setStatus("Salvando no banco de produtos…");
         const produto = await OC.data.createProduto({
           nome: (nome || "").trim() || OC.ui.nameFromFile(file.name),
@@ -95,7 +94,7 @@
         produtos.push(produto);
         produtos.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
         toast(`"${produto.nome}" salvo no banco de produtos.`, "success");
-        choose(produto);
+        if (m.isConnected) choose(produto);
       } catch (error) {
         setStatus(error.message, true);
       } finally {
@@ -107,7 +106,8 @@
     async function cadastrarLink(link) {
       setStatus("Baixando a imagem do link…");
       try {
-        await cadastrar(await OC.data.fetchImageFromUrl(link));
+        const file = await OC.data.fetchImageFromUrl(link);
+        if (m.isConnected) await cadastrar(file);
       } catch (error) {
         setStatus(error.message, true);
       }

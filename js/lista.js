@@ -9,28 +9,49 @@
       .toLowerCase();
   }
 
-  // preço no fim da linha: "12.99", "12,99", "R$ 12,99" ou "R$ 5" (sem centavos só com R$,
-  // para não confundir com "c/12" ou "400g")
-  const PRECO_FIM = /(?:r\$\s*(\d{1,5}(?:[.,]\d{1,2})?)|(\d{1,5}[.,]\d{1,2}))\s*$/i;
+  // preço no fim da linha: "12.99", "12,99", "1.299,90", "R$ 12,99" ou "R$ 5" (sem centavos só com R$,
+  // para não confundir com "c/12" ou "400g"). Depois dele pode vir "/kg", "o kg", "cada"…; a unidade
+  // solta ("49,90 kg") só com R$, para não confundir com peso ("2,50 kg").
+  const UN = "(kg|quilo|un|und|unid|unidade|cada|cd|pct|pacote|bandeja|cx|caixa|lata|litro|lt)";
+  const PRECO_FIM = new RegExp(
+    `(?:r\\$\\s*(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d{1,5}(?:[.,]\\d{1,2})?)(?:\\s*(?:\\/|\\b[oa]\\b|\\bpor\\b)?\\s*${UN})?` +
+      `|(\\d{1,3}(?:\\.\\d{3})+,\\d{1,2}|\\d{1,5}[.,]\\d{1,2})(?:\\s*(?:\\/|\\b[oa]\\b|\\bpor\\b)\\s*${UN}|\\s+(cada))?)$`,
+    "i"
+  );
+  // "de 6,99 por" antes do preço: é o preço antigo
+  const PRECO_ANTIGO = /\s+(?:de\s+)?(?:r\$\s*)?\d[\d.]*,\d{2}\s+por$|\s+(?:por|só|apenas)$/i;
+
+  /** Tira o que o WhatsApp e quem escreve costumam pôr em volta: *negrito*, marcadores, emoji, espaços invisíveis. */
+  function limparLinha(linha) {
+    return linha
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff*~]|\d\ufe0f?\u20e3/g, "")
+      .replace(/\s+/g, " ")
+      .replace(/^[^\p{L}\p{N}(]+/u, "")
+      .replace(/^\d{1,2}\s?[.)]\s+(?=\p{L})/u, "")
+      .replace(/[\s.,;:!_–—|\-\p{Extended_Pictographic}\ufe0f\u200d]+$/u, "");
+  }
 
   /** Texto → [{ nome, preco }]. Uma linha só com o preço completa a linha anterior. */
   function parse(text) {
     const out = [];
-    String(text || "")
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .forEach((linha) => {
-        const m = linha.match(PRECO_FIM);
-        const preco = m ? m[1] || m[2] : "";
-        const nome = (m ? linha.slice(0, m.index) : linha).replace(/[\s\-–—:=|]+$/, "").trim();
-        const anterior = out[out.length - 1];
-        if (!nome && preco) {
-          if (anterior && !anterior.preco) anterior.preco = preco;
-          return;
-        }
-        out.push({ nome, preco });
-      });
+    let linhas = String(text || "").split(/\r?\n/).map(limparLinha).filter(Boolean);
+    // "1 - Arroz", "2 - Feijão": só é numeração se mais de uma linha vier assim
+    const NUMERO = /^\d{1,2}\s?[-–]\s+(?=\p{L})/u;
+    if (linhas.filter((l) => NUMERO.test(l)).length > 1) linhas = linhas.map((l) => l.replace(NUMERO, ""));
+    linhas.forEach((linha) => {
+      const m = linha.match(PRECO_FIM);
+      const preco = m ? m[1] || m[3] : "";
+      let nome = (m ? linha.slice(0, m.index) : linha).replace(/[\s\-–—:=|./]+$/, "");
+      if (m) nome = nome.replace(PRECO_ANTIGO, "");
+      // "Picanha 49,90/kg" → "Picanha kg": sem isso a arte não diria que o preço é por quilo
+      if (nome && /^(kg|quilo)$/i.test((m && (m[2] || m[4])) || "") && !/\bkg\b/i.test(nome)) nome += " kg";
+      const anterior = out[out.length - 1];
+      if (!nome && preco) {
+        if (anterior && !anterior.preco) anterior.preco = preco;
+        return;
+      }
+      out.push({ nome, preco });
+    });
     return out;
   }
 

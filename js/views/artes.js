@@ -87,13 +87,14 @@
         </div>
 
         <div class="whats-help card artes-whats" data-whats-help hidden>
-          <strong>Imagem copiada!</strong> No WhatsApp Web, abra o contato ou grupo, clique na caixa de mensagem e aperte <strong>Ctrl+V</strong>.
+          <strong>Imagem copiada!</strong> Na aba do WhatsApp Web, abra o contato ou grupo, clique na caixa de mensagem e aperte <strong>Ctrl+V</strong>.
           Depois volte aqui e copie a próxima.
         </div>
       </section>`);
 
     const arteDe = (el) => artes.find((a) => a.numero === Number(el.closest(".arte-card").dataset.n));
     const conta = view.querySelector("[data-conta]");
+    let timerAjuda;
     const todas = view.querySelector("[data-todas]");
     const botoesLote = view.querySelectorAll("[data-baixar], [data-pdf]");
 
@@ -146,8 +147,13 @@
         }
         copiar.textContent = "✓ Copiada";
         setTimeout(() => (copiar.textContent = "Copiar p/ WhatsApp"), 2500);
-        window.open("https://web.whatsapp.com/", "whatsapp-web");
-        view.querySelector("[data-whats-help]").hidden = false;
+        // só na primeira: o WhatsApp não deixa reaproveitar a aba, e cada cópia abriria mais uma
+        if (!OC.state.whatsAberto) window.open("https://web.whatsapp.com/", "whatsapp-web");
+        OC.state.whatsAberto = true;
+        const ajuda = view.querySelector("[data-whats-help]");
+        ajuda.hidden = false;
+        clearTimeout(timerAjuda);
+        timerAjuda = setTimeout(() => (ajuda.hidden = true), 12000); // não fica por cima dos botões
         return;
       }
       um.disabled = true;

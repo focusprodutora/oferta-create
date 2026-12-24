@@ -34,7 +34,9 @@
   <!-- Configuração local: se o arquivo não existir, só marcamos e seguimos -->
   <script src="config.local.js" onerror="window.__ocConfigFileMissing = true"></script>
   <!-- Supabase (cliente oficial via CDN) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="window.__ocSupabaseLibMissing = true"></script>
+  <!-- versão fixa e conferida (integrity): uma atualização da biblioteca não muda o app sozinha -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+    integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous" onerror="window.__ocSupabaseLibMissing = true"></script>
 
   <script src="js/config.js"></script>
   <script src="js/ui.js"></script>

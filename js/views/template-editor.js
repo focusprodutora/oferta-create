@@ -95,6 +95,9 @@
     const img = view.querySelector("[data-img]");
     const nameInput = view.querySelector("[data-name]");
 
+    nameInput.addEventListener("input", () => (ctx.dirty = true));
+    OC.app.temAlteracao = () => ctx.dirty;
+
     function cleanup() {
       if (ctx.isNew && ctx.imageUrl) URL.revokeObjectURL(ctx.imageUrl);
       window.removeEventListener("hashchange", cleanup);
@@ -152,7 +155,7 @@
         drag = { mode: "move", key, start: p, orig: { ...ctx.layout[key] } };
         ctx.active = key;
       } else {
-        drag = { mode: "draw", key: ctx.active, start: p };
+        drag = { mode: "draw", key: ctx.active, start: p, orig: ctx.layout[ctx.active] };
         ctx.layout[ctx.active] = { x: p.x, y: p.y, w: 0, h: 0 };
       }
       stage.setPointerCapture(event.pointerId);
@@ -192,7 +195,7 @@
       if (!drag) return;
       const r = ctx.layout[drag.key];
       if (drag.mode === "draw" && (!r || r.w < MIN || r.h < MIN)) {
-        ctx.layout[drag.key] = null; // clique sem arrastar: descarta
+        ctx.layout[drag.key] = drag.orig || null; // clique sem arrastar: fica como estava
       } else if (r) {
         ctx.layout[drag.key] = {
           x: Math.round(r.x),
@@ -263,7 +266,8 @@
           await OC.data.updateTemplate(ctx.id, { nome: nameInput.value, layout: ctx.layout });
         }
         toast("Template salvo.", "success");
-        location.hash = "#/";
+        ctx.dirty = false;
+        if (saveBtn.isConnected) location.hash = "#/";
       } catch (error) {
         toast(error.message, "error");
         saveBtn.disabled = false;
@@ -282,7 +286,8 @@
         try {
           await OC.data.deleteTemplate(ctx.template);
           toast("Template excluído.", "success");
-          location.hash = "#/";
+          ctx.dirty = false;
+          if (delBtn.isConnected) location.hash = "#/";
         } catch (error) {
           toast(error.message, "error");
         }
@@ -296,10 +301,11 @@
       fillForm();
       nameInput.focus();
     } else {
-      saveBtn.disabled = true;
+      saveBtn.disabled = delBtn.disabled = true;
       OC.data
         .getTemplate(id)
         .then((template) => {
+          if (!stage.isConnected) return;
           if (!template) {
             toast("Template não encontrado.", "error");
             location.hash = "#/";
@@ -314,10 +320,10 @@
             observacao: saved.observacao || null,
             cores: { ...DEFAULT_CORES, ...(saved.cores || {}) },
           };
-          saveBtn.disabled = false;
+          saveBtn.disabled = delBtn.disabled = false;
           fillForm();
         })
-        .catch((error) => toast(error.message, "error"));
+        .catch((error) => stage.isConnected && OC.ui.falhaAoCarregar(view.querySelector(".editor"), error.message, () => render(id)));
     }
   }
 

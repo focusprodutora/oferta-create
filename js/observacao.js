@@ -71,7 +71,10 @@
       [el.texto, el.de, el.ate].forEach((i) => (i.disabled = !ativo));
       el.ate.min = estado.obsDe;
       const erro = problema(estado);
-      el.hint.textContent = !ativo ? "Este template não tem área de observação marcada." : erro || (data ? `Na arte: ${texto(estado)}` : "");
+      const passou = data && !erro && estado.obsAte < new Date().toLocaleDateString("sv"); // "sv" = AAAA-MM-DD
+      el.hint.textContent = !ativo
+        ? "Este template não tem área de observação marcada."
+        : erro || (data ? `Na arte: ${texto(estado)}${passou ? ". Atenção: a data final já passou." : ""}` : "");
     }
     function mudou() {
       estado.observacao = texto(estado);

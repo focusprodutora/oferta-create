@@ -214,10 +214,18 @@
   /* Preferência "tirar fundo branco automaticamente" (lembrada neste navegador). */
   const CHAVE = "oc-tirar-fundo";
   function autoLigado() {
-    return localStorage.getItem(CHAVE) !== "0";
+    try {
+      return localStorage.getItem(CHAVE) !== "0";
+    } catch (_) {
+      return true;
+    }
   }
   function setAuto(ligado) {
-    localStorage.setItem(CHAVE, ligado ? "1" : "0");
+    try {
+      localStorage.setItem(CHAVE, ligado ? "1" : "0");
+    } catch (_) {
+      /* sem armazenamento: não lembra a escolha */
+    }
   }
 
   OC.recorte = { removerFundoBranco, autoLigado, setAuto };

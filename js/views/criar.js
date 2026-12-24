@@ -3,7 +3,8 @@
  * pré-visualização ao vivo (com a grade de produtos arrastável).
  *
  * O rascunho fica em OC.state.oferta, assim "Voltar e editar" na tela
- * Arte pronta volta com tudo preenchido.
+ * Arte pronta volta com tudo preenchido. Também vai para o sessionStorage: F5 não
+ * perde nada, mas fechar a aba começa do zero (não reaparece a oferta de ontem).
  */
 (function () {
   const OC = (window.OC = window.OC || {});
@@ -11,6 +12,7 @@
 
   const W = 1080;
   const H = 1920;
+  const CHAVE = "oc-oferta";
 
   function emptyItem() {
     return { produtoId: null, imagemUrl: "", nome: "", preco: "" };
@@ -27,8 +29,22 @@
   }
 
   function getOferta() {
-    if (!OC.state.oferta) OC.state.oferta = newOferta();
-    return OC.state.oferta;
+    if (OC.state.oferta) return OC.state.oferta;
+    try {
+      const salva = JSON.parse(sessionStorage.getItem(CHAVE));
+      if (salva && Array.isArray(salva.itens) && salva.itens.length) return (OC.state.oferta = { ...newOferta(), ...salva });
+    } catch (_) {
+      /* rascunho corrompido ou sem armazenamento: começa do zero */
+    }
+    return (OC.state.oferta = newOferta());
+  }
+
+  function salvar(oferta) {
+    try {
+      sessionStorage.setItem(CHAVE, JSON.stringify(oferta));
+    } catch (_) {
+      /* sem espaço: segue só na memória */
+    }
   }
 
   /* ---------- Render ---------- */
@@ -43,8 +59,8 @@
           <a class="link-back" href="#/">← Voltar</a>
           <h1>Nova oferta</h1>
           <span class="spacer"></span>
-          <button class="btn btn-ghost" type="button" data-reset>Limpar</button>
-          <button class="btn btn-primary" type="button" data-generate>✓ Gerar arte</button>
+          <button class="btn btn-ghost" type="button" data-reset disabled>Limpar</button>
+          <button class="btn btn-primary" type="button" data-generate disabled>✓ Gerar arte</button>
         </div>
         <div class="criar" data-body>
           <div class="empty-hint muted">Carregando…</div>
@@ -66,14 +82,19 @@
               <p>Na tela principal, envie um fundo e marque a área dos <strong>Produtos</strong>. Depois volte aqui.</p>
               <a class="btn btn-primary" href="#/">Ir para a tela principal</a>
             </div>`;
-          view.querySelector("[data-generate]").disabled = true;
           return;
         }
         if (!data.templates.some((t) => t.id === oferta.templateId)) oferta.templateId = data.templates[0].id;
+        // o banco pode ter mudado desde o rascunho: foto apagada sai, foto trocada atualiza
+        oferta.itens.filter((it) => it.produtoId).forEach((it) => {
+          const p = produtos.find((x) => x.id === it.produtoId);
+          Object.assign(it, p ? { imagemUrl: p.imagem_url } : { produtoId: null, imagemUrl: "" });
+        });
         mount(view, body, oferta, data);
       })
       .catch((error) => {
-        body.innerHTML = `<div class="card placeholder"><p>${esc(error.message)}</p></div>`;
+        console.error(error);
+        if (body.isConnected) OC.ui.falhaAoCarregar(body, error.message, render);
       });
   }
 
@@ -155,7 +176,9 @@
     const offscreen = document.createElement("canvas");
     let drawing = false;
     let pending = false;
+    let avisou = false;
     async function redraw() {
+      salvar(oferta);
       el.center.disabled = !oferta.offset.x && !oferta.offset.y;
       if (drawing) {
         pending = true;
@@ -167,8 +190,11 @@
         const ctx = el.canvas.getContext("2d");
         ctx.clearRect(0, 0, W, H);
         ctx.drawImage(offscreen, 0, 0);
+        avisou = false;
       } catch (error) {
         console.error(error);
+        if (!avisou && body.isConnected) toast(error.message, "error");
+        avisou = true;
       } finally {
         drawing = false;
         if (pending) {
@@ -253,6 +279,7 @@
         if (!event.target.matches("[data-preco]")) return;
         const row = event.target.closest(".item-row");
         const item = oferta.itens[Number(row.dataset.index)];
+        if (!item) return; // a linha acabou de ser removida
         item.preco = OC.render.formatPreco(item.preco);
         event.target.value = item.preco;
         redraw();
@@ -297,16 +324,35 @@
       const text = q("[data-text]");
       let linhas = [];
       let marcadas = new Set();
+      let mexeu = false; // marcou/desmarcou à mão: corrigir o texto não pode desfazer a escolha
       const escolhas = new Map(); // nome da linha → produto escolhido na dúvida (null = nenhum destes)
       const temDuvida = (l) => !l.produto && l.opcoes.length > 0;
 
+      /** Uma chave por linha ("manga kg#2" = a segunda igual), para reconhecer a linha depois de editar o texto. */
+      function chaves() {
+        const vistos = {};
+        return linhas.map((l) => {
+          const k = OC.ui.normalize(l.nome);
+          vistos[k] = (vistos[k] || 0) + 1;
+          return `${k}#${vistos[k]}`;
+        });
+      }
+
       function ler() {
+        const antes = chaves();
+        const eram = new Set(antes.filter((_, i) => marcadas.has(i)));
         OC.state.listaTexto = text.value;
         linhas = OC.lista.parse(text.value).map((l) => {
           if (escolhas.has(l.nome)) return { ...l, produto: escolhas.get(l.nome), opcoes: [] };
           return { ...l, ...OC.lista.achar(l.nome, data.produtos) };
         });
-        marcadas = new Set(linhas.slice(0, MAX).map((_, i) => i));
+        const agora = chaves();
+        // mesmo número de linhas = só corrigiu alguma: vale a posição. Senão, reconhece pelo nome
+        if (mexeu && antes.length !== agora.length) marcadas = new Set(agora.map((k, i) => (eram.has(k) ? i : -1)).filter((i) => i >= 0));
+        if (!mexeu || !marcadas.size) {
+          mexeu = false;
+          marcadas = new Set(linhas.slice(0, MAX).map((_, i) => i));
+        }
         desenhar();
       }
 
@@ -376,11 +422,13 @@
         const i = Number(event.target.dataset.i);
         if (event.target.checked) marcadas.add(i);
         else marcadas.delete(i);
+        mexeu = true;
         desenhar();
       });
       q("[data-next]").addEventListener("click", () => {
         const inicio = Math.max(-1, ...marcadas) + 1;
         marcadas = new Set(linhas.map((_, i) => i).filter((i) => i >= inicio).slice(0, MAX));
+        mexeu = true;
         desenhar();
       });
       q("[data-cancel]").addEventListener("click", () => modal.close());
@@ -515,11 +563,12 @@
         selecionadoId: item.produtoId,
         nome: item.nome.trim(),
         onChoose(produto) {
-          const previousNome = item.produtoId && (data.produtos.find((p) => p.id === item.produtoId) || {}).nome;
+          const anterior = data.produtos.find((p) => p.id === item.produtoId);
+          const eraDoBanco = anterior && item.nome.trim() === OC.lista.limparNome(anterior.nome);
           item.produtoId = produto.id;
           item.imagemUrl = produto.imagem_url;
           // preenche o nome se estava vazio ou ainda era o nome do produto anterior
-          if (!item.nome.trim() || item.nome === previousNome) item.nome = produto.nome;
+          if (!item.nome.trim() || eraDoBanco) item.nome = OC.lista.limparNome(produto.nome);
           renderItems();
           redraw();
           const precoInput = el.items.querySelector(`.item-row[data-index="${index}"] [data-preco]`);
@@ -550,6 +599,7 @@
         const template = currentTemplate();
         const blob = await OC.render.exportBlob({ ...oferta, template }, "image/png");
         if (!blob) throw new Error("O navegador não conseguiu gerar a imagem.");
+        if (!button.isConnected) return; // já foi para outra tela
         if (OC.state.arte && OC.state.arte.url) URL.revokeObjectURL(OC.state.arte.url);
         OC.state.arte = {
           blob,
@@ -578,6 +628,7 @@
       OC.state.oferta = newOferta(oferta.templateId);
       render();
     };
+    view.querySelector("[data-generate]").disabled = view.querySelector("[data-reset]").disabled = false;
 
     /* ----- estado inicial ----- */
 

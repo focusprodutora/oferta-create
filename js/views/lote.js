@@ -185,7 +185,8 @@
         mount(view, body, lote, data);
       })
       .catch((error) => {
-        body.innerHTML = `<div class="card placeholder"><p>${esc(error.message)}</p></div>`;
+        console.error(error);
+        if (body.isConnected) OC.ui.falhaAoCarregar(body, error.message, render);
       });
   }
 
@@ -267,6 +268,7 @@
     const produtoDe = (it) => it.produtoId && data.produtos.find((p) => p.id === it.produtoId);
     const temDuvida = (it) => !it.imagemUrl && Boolean(it.opcoes && it.opcoes.length);
     let invalidos = new Set();
+    let gerando = false;
 
     function montarOferta(o) {
       return {
@@ -295,6 +297,7 @@
     const cache = new Map(); // oferta.id → { sig, img }
     const naFila = new Set();
     let fila = Promise.resolve();
+    let avisou = false;
 
     function assinatura(oferta) {
       return JSON.stringify([oferta, (template() || {}).id, (template() || {}).layout]);
@@ -336,7 +339,11 @@
             }
             pintar(o.id, cache.get(o.id).img);
           })
-          .catch((error) => console.error(error));
+          .catch((error) => {
+            console.error(error);
+            if (!avisou && body.isConnected) toast(error.message, "error");
+            avisou = true;
+          });
       }
     }
 
@@ -437,6 +444,7 @@
       (event) => {
         if (!event.target.matches("[data-preco]")) return;
         const it = itemPorKey(event.target.closest(".lote-item").dataset.key);
+        if (!it) return; // a linha saiu da lista
         it.preco = OC.render.formatPreco(it.preco);
         event.target.value = it.preco;
         mudou();
@@ -635,23 +643,27 @@
 
     /* ----- texto, template, título, observação ----- */
 
-    let timerTexto;
+    let timerTexto = null;
     let colou = false; // só pergunta sozinho ao colar; digitando, a janela atrapalharia
     el.text.addEventListener("paste", () => (colou = true));
     el.text.addEventListener("input", () => {
       lote.texto = el.text.value;
       OC.state.listaTexto = lote.texto;
       clearTimeout(timerTexto);
-      timerTexto = setTimeout(() => {
-        relerLista(lote, data.produtos);
-        invalidos = new Set();
-        renderItens();
-        renderOfertas();
-        mudou();
-        if (colou) perguntar(lote.itens.filter(temDuvida));
-        colou = false;
-      }, 250);
+      timerTexto = setTimeout(lerTexto, 250);
     });
+    function lerTexto() {
+      clearTimeout(timerTexto);
+      timerTexto = null;
+      if (!body.isConnected) return salvar(lote); // trocou de tela: a lista é relida na volta
+      relerLista(lote, data.produtos);
+      invalidos = new Set();
+      renderItens();
+      renderOfertas();
+      mudou();
+      if (colou) perguntar(lote.itens.filter(temDuvida));
+      colou = false;
+    }
 
     function syncTemplateFields() {
       const layout = (template() || {}).layout || {};
@@ -683,14 +695,17 @@
       if (duvidas) partes.push(`${duvidas} para você escolher`);
       if (semFoto) partes.push(`<span class="lista-warn">${semFoto} sem foto</span>`);
       el.status.innerHTML = partes.join(" · ");
+      if (gerando) return; // o botão mostra o andamento
       el.gerar.disabled = !prontas;
       el.gerar.textContent = prontas > 1 ? `Gerar ${prontas} ofertas` : "Gerar oferta";
     }
 
     el.gerar.addEventListener("click", async () => {
+      if (timerTexto) lerTexto(); // clicou logo depois de digitar
       const usadas = lote.ofertas.map((o, i) => ({ o, numero: i + 1 })).filter((x) => x.o.keys.length);
       if (!usadas.length) return;
       const duvidas = usadas.flatMap(({ o }) => o.keys.map(itemPorKey)).filter(temDuvida);
+      if (document.querySelector(".modal-backdrop")) return;
       if (duvidas.length) return perguntar(duvidas);
       invalidos = new Set();
       usadas.forEach(({ o }) =>
@@ -709,18 +724,23 @@
       const faltaObs = obs.validar();
       if (faltaObs) return toast(faltaObs, "error");
       lote.itens.forEach((it) => (it.preco = OC.render.formatPreco(it.preco)));
+      gerando = true;
       el.gerar.disabled = true;
       const tpl = template();
+      // cópia de agora: mexer na tela durante a geração não mistura versões
+      const pedidos = usadas.map(({ o, numero }) => ({ numero, oferta: montarOferta(o) }));
       const artes = [];
       try {
-        for (const [j, { o, numero }] of usadas.entries()) {
-          el.gerar.textContent = `Gerando ${j + 1} de ${usadas.length}…`;
-          const oferta = montarOferta(o);
+        for (const [j, { numero, oferta }] of pedidos.entries()) {
+          if (!body.isConnected) break; // foi para outra tela: cancela
+          el.gerar.textContent = `Gerando ${j + 1} de ${pedidos.length}…`;
           const blob = await OC.render.exportBlob({ ...oferta, template: tpl }, "image/png");
           if (!blob) throw new Error("O navegador não conseguiu gerar a imagem.");
           artes.push({ numero, oferta, blob, url: URL.createObjectURL(blob) });
         }
+        gerando = false;
       } catch (error) {
+        gerando = false;
         console.error(error);
         artes.forEach((a) => URL.revokeObjectURL(a.url));
         toast(
@@ -732,6 +752,7 @@
         atualizarStatus();
         return;
       }
+      if (!body.isConnected) return artes.forEach((a) => URL.revokeObjectURL(a.url));
       if (OC.state.artes) OC.state.artes.lista.forEach((a) => URL.revokeObjectURL(a.url));
       OC.state.artes = { criadaEm: new Date(), template: tpl, lista: artes };
       salvar(lote);
@@ -741,6 +762,7 @@
     view.querySelector("[data-reset]").onclick = async () => {
       const ok = await OC.ui.confirmDialog("Apagar a lista e todas as ofertas montadas aqui?", { confirmText: "Limpar tudo", danger: true });
       if (!ok) return;
+      clearTimeout(timerTexto);
       clearTimeout(timerSalvar);
       OC.state.lote = novoLote(lote.templateId);
       OC.state.listaTexto = "";

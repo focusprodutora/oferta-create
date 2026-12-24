@@ -93,13 +93,14 @@
 
   /* ---------- Preço ---------- */
 
-  /** "19,9" | "19.90" | "R$ 19,90" → "R$ 19,90". Texto livre fica como está. */
+  /** "19,9" | "19.90" | "R$ 19,90" → "R$ 19,90"; "1299,9" → "R$ 1.299,90". Texto livre fica como está. */
   function formatPreco(raw) {
     const text = String(raw || "").trim();
     if (!text) return "";
     const digits = text.replace(/^r\$\s*/i, "").replace(/\s/g, "");
-    if (/^\d{1,6}([.,]\d{1,2})?$/.test(digits)) {
-      const value = Number(digits.replace(",", "."));
+    const milhar = /^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(digits); // "1.299,90"
+    if (milhar || /^\d{1,6}([.,]\d{1,2})?$/.test(digits)) {
+      const value = Number((milhar ? digits.replace(/\./g, "") : digits).replace(",", "."));
       return "R$ " + value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
     return text;
@@ -208,6 +209,8 @@
 
   /** Maior fonte (até `max`) em que o texto cabe em maxW × maxH com até maxLines linhas. */
   function fitText(ctx, text, { weight, max, min = 12, maxW, maxH, maxLines, lineHeight = 1.05 }) {
+    // abaixo de `min` só se não houver outro jeito: letra menor é melhor que nome cortado
+    min = Math.min(min, 12);
     for (let size = max; size >= min; size -= 2) {
       ctx.font = `${weight} ${size}px ${FONT}`;
       const lines = wrap(ctx, text, maxW);
@@ -219,12 +222,11 @@
     // não coube nem no tamanho mínimo: corta e indica com reticências
     ctx.font = `${weight} ${min}px ${FONT}`;
     const all = wrap(ctx, text, maxW);
-    const lines = all.slice(0, maxLines);
-    if (all.length > maxLines) {
-      let last = lines[maxLines - 1] + "…";
-      while (last.length > 1 && ctx.measureText(last).width > maxW) last = last.slice(0, -2) + "…";
-      lines[maxLines - 1] = last;
-    }
+    const lines = all.slice(0, maxLines).map((line, i) => {
+      if (i === maxLines - 1 && all.length > maxLines) line += "…";
+      while (line.length > 1 && ctx.measureText(line).width > maxW) line = line.slice(0, -2) + "…";
+      return line;
+    });
     return { size: min, lines, lineHeight };
   }
 
@@ -511,9 +513,16 @@
 
     await fontsReady();
     const itens = oferta.itens.slice(0, MAX_ITENS);
+    // na prévia, foto que não carrega vira o quadro "Imagem"; na arte final tem de dar erro, senão sairia sem a foto
+    const carregar = (url, oQue) =>
+      loadImage(url)
+        .catch(() => loadImage(url)) // a rede pode ter falhado só uma vez
+        .catch(() => {
+          throw new Error(`${oQue} não carregou. Confira a internet e tente de novo.`);
+        });
     const [bg, ...imgs] = await Promise.all([
-      loadImage(template.imagem_url),
-      ...itens.map((it) => loadImage(it.imagemUrl).catch(() => null)),
+      carregar(template.imagem_url, "O fundo do template"),
+      ...itens.map((it) => (preview ? loadImage(it.imagemUrl).catch(() => null) : carregar(it.imagemUrl, `A foto de "${it.nome}"`))),
     ]);
 
     ctx.drawImage(bg, 0, 0, fmt.w, fmt.h);

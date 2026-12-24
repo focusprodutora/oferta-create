@@ -26,7 +26,10 @@
   }
 
   async function logout() {
-    if (OC.db) await OC.db.auth.signOut();
+    if (!OC.db) return;
+    // "local": sai só deste navegador. O padrão ("global") derrubaria todos que usam o mesmo login.
+    const { error } = await OC.db.auth.signOut({ scope: "local" });
+    if (error) throw error;
   }
 
   function onChange(callback) {

@@ -58,6 +58,8 @@
     const modal = OC.ui.openModal({
       title: "Cadastrar por lista",
       wide: true,
+      // quem volta da janela da busca costuma clicar em qualquer lugar da página
+      segura: () => fila.some((f) => f.status === "falta"),
       body: `
         <div class="cad-passo" data-passo-lista>
           <p>Cole a lista. O app mostra quais produtos ainda não estão no banco. O preço é ignorado.</p>
@@ -237,7 +239,11 @@
         }
       });
       b("[data-arquivo]").addEventListener("click", () => b("[data-file]").click());
-      b("[data-file]").addEventListener("change", (event) => event.target.files[0] && usarFoto(event.target.files[0]));
+      b("[data-file]").addEventListener("change", (event) => {
+        const arquivo = event.target.files[0];
+        event.target.value = ""; // deixa escolher o mesmo arquivo de novo
+        if (arquivo) usarFoto(arquivo);
+      });
       b("[data-cat]").addEventListener("change", (event) => (categoriaId = event.target.value));
       b("[data-fundo]").addEventListener("change", (event) => {
         if (!foto) return;

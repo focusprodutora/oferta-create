@@ -32,12 +32,17 @@ self.addEventListener("fetch", (event) => {
 
 async function fromCache(url) {
   const key = url.split("?")[0];
-  const cache = await caches.open(CACHE);
-  const hit = await cache.match(key);
-  if (hit) return hit;
+  let cache = null;
+  try {
+    cache = await caches.open(CACHE);
+    const hit = await cache.match(key);
+    if (hit) return hit;
+  } catch (_) {
+    /* cache bloqueado ou disco cheio: segue pela rede */
+  }
   // Sempre em modo CORS: a resposta serve tanto para <img> quanto para o canvas da arte.
   const res = await fetch(key, { mode: "cors", credentials: "omit" });
-  if (res.ok) cache.put(key, res.clone()).catch(() => {});
+  if (res.ok && cache) cache.put(key, res.clone()).catch(() => {});
   return res;
 }
 

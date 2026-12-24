@@ -12,13 +12,18 @@
 
   let session = null;
 
+  // A tela com alterações não salvas põe aqui uma função que diz se ainda há o que salvar.
+  OC.app = { temAlteracao: null };
+  const temAlteracao = () => Boolean(OC.app.temAlteracao && OC.app.temAlteracao());
+
   function route() {
+    OC.app.temAlteracao = null;
+    OC.ui.closeModals();
     if (!session) {
       OC.views.login.render();
       return;
     }
     OC.ui.showTopbar(true, session.user && session.user.email);
-    document.querySelectorAll(".modal-backdrop").forEach((m) => m.remove());
 
     const path = location.hash.replace(/^#/, "") || "/";
     const templateMatch = path.match(/^\/template\/([\w-]+)$/);
@@ -51,11 +56,28 @@
     });
 
     document.getElementById("btn-logout").addEventListener("click", async () => {
-      await OC.auth.logout();
-      location.hash = "#/";
+      try {
+        await OC.auth.logout();
+        location.hash = "#/";
+      } catch (error) {
+        console.error(error);
+        OC.ui.toast("Não deu para sair. Confira a internet e tente de novo.", "error");
+      }
     });
 
-    window.addEventListener("hashchange", route);
+    window.addEventListener("hashchange", async (event) => {
+      if (!temAlteracao()) return route();
+      // fica na tela até a pessoa decidir
+      const destino = location.hash;
+      history.replaceState(null, "", event.oldURL);
+      OC.ui.closeModals();
+      if (!(await OC.ui.confirmDialog("Sair sem salvar? As alterações desta tela serão perdidas.", { confirmText: "Sair sem salvar", danger: true }))) return;
+      OC.app.temAlteracao = null;
+      location.hash = destino || "#/";
+    });
+    window.addEventListener("beforeunload", (event) => {
+      if (temAlteracao()) event.preventDefault();
+    });
     route();
   }
 
