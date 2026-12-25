@@ -31,6 +31,7 @@ js/lista.js           "Colar lista": lê nome + preço por linha e acha o produt
 js/recorte.js         Tira o fundo branco das fotos de produto no envio (no navegador)
 js/picker.js          Janela "Escolher produto" (busca no banco, envio, Ctrl+V de imagem ou link)
 js/observacao.js      Campo Observação: texto personalizado ou datas de validade
+js/juntar.js          Junta dois produtos num item só (duas fotos, um nome e um preço)
 js/duvidas.js         Janela "Qual é o produto?": a lista não diz a marca e a pessoa escolhe
 js/cadastro-lista.js  "Cadastrar por lista": acha o que falta no banco e cadastra foto por foto
 js/pdf.js             PDF para imprimir: A4 (1 oferta por folha) e A5 (2 por folha)

@@ -11,13 +11,16 @@
    *   produtos, categorias — listas já carregadas (produtos recebe o novo, se cadastrar)
    *   selecionadoId        — produto marcado
    *   nome                 — nome do item: ordena as sugestões e vira o nome do produto novo
+   *   juntarCom            — escolhendo o segundo produto para juntar com este (nome); aí a foto nova
+   *                          é cadastrada com o nome escrito na busca
+   *   semId                — produto que não aparece (o que já está no item)
    *   onChoose(produto)
    */
-  function open({ produtos, categorias = [], selecionadoId = null, nome = "", onChoose }) {
+  function open({ produtos, categorias = [], selecionadoId = null, nome = "", juntarCom = "", semId = null, onChoose }) {
     const local = { busca: "", categoriaId: "" };
     let ocupado = false;
     const modal = OC.ui.openModal({
-      title: nome ? `Foto para “${nome}”` : "Escolher produto",
+      title: juntarCom ? `Juntar com “${juntarCom}”` : nome ? `Foto para “${nome}”` : "Escolher produto",
       wide: true,
       onClose: () => document.removeEventListener("paste", onPaste),
       body: `
@@ -30,7 +33,7 @@
           <button class="btn btn-outline" type="button" data-upload>⇪ Enviar nova imagem</button>
           <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-file />
         </div>
-        <p class="muted small picker-hint">Não está no banco? Copie a foto (no Google: botão direito → “Copiar imagem”) e aperte <strong>Ctrl+V</strong> aqui, ou cole o link da imagem. Ela é salva no banco${nome ? ` como “${esc(nome)}”` : ""}${OC.recorte && OC.recorte.autoLigado() ? ", já sem o fundo branco" : ""}.</p>
+        <p class="muted small picker-hint">${juntarCom ? "Clique no segundo produto: as duas fotos ficam juntas, com um preço só. " : ""}Não está no banco? ${juntarCom ? "Escreva o nome dele na busca, copie" : "Copie"} a foto (no Google: botão direito → “Copiar imagem”) e aperte <strong>Ctrl+V</strong> aqui, ou cole o link da imagem. Ela é salva no banco${nome && !juntarCom ? ` como “${esc(nome)}”` : ""}${OC.recorte && OC.recorte.autoLigado() ? ", já sem o fundo branco" : ""}.</p>
         <p class="picker-status small" data-status hidden></p>
         <div class="product-grid picker-grid" data-grid></div>`,
     });
@@ -42,7 +45,7 @@
 
     function list() {
       const q = local.busca.trim();
-      let items = produtos.filter((p) => (!local.categoriaId || String(p.categoria_id) === local.categoriaId) && OC.ui.contem(p.nome, q));
+      let items = produtos.filter((p) => p.id !== semId && (!local.categoriaId || String(p.categoria_id) === local.categoriaId) && OC.ui.contem(p.nome, q));
       // sem busca: os mais parecidos com o nome do item primeiro
       if (!q && nome && OC.lista) {
         const score = new Map(items.map((p) => [p.id, OC.lista.similaridade(nome, p.nome)]));
@@ -75,6 +78,11 @@
     /** Cadastra a imagem como produto novo e já escolhe. */
     async function cadastrar(file) {
       if (ocupado) return;
+      const nomeNovo = juntarCom ? local.busca.trim() : nome.trim() || OC.ui.nameFromFile(file.name);
+      if (!nomeNovo) {
+        setStatus("Escreva na busca o nome do produto novo e mande a foto de novo.", true);
+        return search.focus();
+      }
       ocupado = true;
       uploadBtn.disabled = true;
       try {
@@ -87,7 +95,7 @@
         if (!m.isConnected) return; // fechou a janela (ou escolheu outro produto): não cadastra
         setStatus("Salvando no banco de produtos…");
         const produto = await OC.data.createProduto({
-          nome: (nome || "").trim() || OC.ui.nameFromFile(file.name),
+          nome: nomeNovo,
           categoriaId: null,
           file,
         });

@@ -242,6 +242,31 @@
     return img.trim || { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight };
   }
 
+  /**
+   * Junta duas fotos numa "imagem" só ({ trim, partes }), que o resto do desenho trata como uma
+   * foto comum. Ficam lado a lado, apoiadas na mesma linha, com a segunda um pouco na frente;
+   * duas fotos muito largas (bandejas) ficam uma em cima da outra, senão sairiam minúsculas.
+   */
+  function juntarFotos(a, b) {
+    const [p, q] = [a, b].map((img) => {
+      const t = trimOf(img);
+      const formato = t.sw / t.sh;
+      // altura parecida, mas a muito larga encolhe e a muito alta cresce, para uma não sumir ao lado da outra
+      const h = 1000 * Math.pow(formato, -0.25);
+      return { img, w: h * formato, h };
+    });
+    const SOBRE = 0.04; // quanto a segunda cobre da primeira
+    const lado = { w: p.w + q.w - Math.min(p.w, q.w) * SOBRE, h: Math.max(p.h, q.h) };
+    const pilha = { w: Math.max(p.w, q.w), h: p.h + q.h - Math.min(p.h, q.h) * SOBRE };
+    const longe = (c) => Math.abs(Math.log(c.w / c.h)); // distância de um quadrado
+    const empilha = lado.w / lado.h > 2.4 && longe(pilha) < longe(lado);
+    const total = empilha ? pilha : lado;
+    const partes = empilha
+      ? [{ ...p, x: (total.w - p.w) / 2, y: 0 }, { ...q, x: (total.w - q.w) / 2, y: total.h - q.h }]
+      : [{ ...p, x: 0, y: total.h - p.h }, { ...q, x: total.w - q.w, y: total.h - q.h }];
+    return { trim: { sx: 0, sy: 0, sw: total.w, sh: total.h }, partes };
+  }
+
   /** Desenha a imagem inteira dentro da caixa. valign "bottom" encosta a foto no texto de baixo. */
   function drawContain(ctx, img, box, valign = "middle") {
     const t = trimOf(img);
@@ -249,7 +274,12 @@
     const w = t.sw * scale;
     const h = t.sh * scale;
     const y = valign === "bottom" ? box.y + box.h - h : box.y + (box.h - h) / 2;
-    ctx.drawImage(img, t.sx, t.sy, t.sw, t.sh, box.x + (box.w - w) / 2, y, w, h);
+    const x = box.x + (box.w - w) / 2;
+    if (!img.partes) return ctx.drawImage(img, t.sx, t.sy, t.sw, t.sh, x, y, w, h);
+    img.partes.forEach((p) => {
+      const c = trimOf(p.img);
+      ctx.drawImage(p.img, c.sx, c.sy, c.sw, c.sh, x + p.x * scale, y + p.y * scale, p.w * scale, p.h * scale);
+    });
   }
 
   function placeholderBox(ctx, box, label) {
@@ -491,7 +521,7 @@
 
   /**
    * Desenha a oferta no canvas (que deve ter o tamanho do formato).
-   * oferta = { template, itens:[{nome, preco, imagemUrl}], titulo, observacao, offset:{x,y} }
+   * oferta = { template, itens:[{nome, preco, imagemUrl, par?:{nome, imagemUrl}}], titulo, observacao, offset:{x,y} }
    */
   async function draw(canvas, oferta, { preview = false } = {}) {
     const fmt = FORMATS.story;
@@ -520,10 +550,13 @@
         .catch(() => {
           throw new Error(`${oQue} não carregou. Confira a internet e tente de novo.`);
         });
-    const [bg, ...imgs] = await Promise.all([
-      carregar(template.imagem_url, "O fundo do template"),
-      ...itens.map((it) => (preview ? loadImage(it.imagemUrl).catch(() => null) : carregar(it.imagemUrl, `A foto de "${it.nome}"`))),
-    ]);
+    const foto = (url, nome) => (preview ? loadImage(url).catch(() => null) : carregar(url, `A foto de "${nome}"`));
+    const fotoDoItem = async (it) => {
+      if (!it.par) return foto(it.imagemUrl, it.nome);
+      const [a, b] = await Promise.all([foto(it.imagemUrl, it.nome), foto(it.par.imagemUrl, it.par.nome)]);
+      return a && b ? juntarFotos(a, b) : a || b;
+    };
+    const [bg, ...imgs] = await Promise.all([carregar(template.imagem_url, "O fundo do template"), ...itens.map(fotoDoItem)]);
 
     ctx.drawImage(bg, 0, 0, fmt.w, fmt.h);
     const layout = template.layout || {};
