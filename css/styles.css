@@ -220,6 +220,8 @@ select.input, .field select { padding-right: 8px; }
 }
 .product-card:hover { border-color: var(--brand-hi); }
 .product-thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: var(--radius-sm); overflow: hidden; }
+/* linha com altura definida: sem isto o max-height em % não vale e a foto alta (garrafa) sai cortada */
+.product-thumb, .item-thumb, .upload-thumb, .lista-thumb { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .product-thumb img { max-width: 90%; max-height: 90%; object-fit: contain; }
 .product-name { font-size: 0.78rem; font-weight: 600; line-height: 1.3; }
 
