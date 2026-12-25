@@ -86,10 +86,7 @@
         }
         if (!data.templates.some((t) => t.id === oferta.templateId)) oferta.templateId = data.templates[0].id;
         // o banco pode ter mudado desde o rascunho: foto apagada sai, foto trocada atualiza
-        oferta.itens.filter((it) => it.produtoId).forEach((it) => {
-          const p = produtos.find((x) => x.id === it.produtoId);
-          Object.assign(it, p ? { imagemUrl: p.imagem_url } : { produtoId: null, imagemUrl: "" });
-        });
+        oferta.itens.forEach((it) => OC.juntar.conferir(it, produtos));
         mount(view, body, oferta, data);
       })
       .catch((error) => {
@@ -254,11 +251,12 @@
           (item, i) => `
           <div class="item-row" data-index="${i}">
             <button class="item-thumb checker ${item.imagemUrl ? "" : "is-empty"}" type="button" data-pick title="Escolher imagem">
-              ${item.imagemUrl ? `<img src="${esc(item.imagemUrl)}" alt="" crossorigin="anonymous" />` : `<span>+ Imagem</span>`}
+              ${item.imagemUrl ? OC.juntar.miniatura(item.imagemUrl, item.par && item.par.imagemUrl) : `<span>+ Imagem</span>`}
             </button>
             <input class="input" type="text" data-nome placeholder="Nome do produto" value="${esc(item.nome)}" />
             <input class="input preco" type="text" inputmode="decimal" data-preco placeholder="R$ 0,00" value="${esc(item.preco)}" />
             <button class="icon-btn" type="button" data-remove title="Remover" ${oferta.itens.length <= 1 ? "disabled" : ""}>🗑</button>
+            ${item.imagemUrl ? `<div class="item-par">${OC.juntar.botoes(item, "+ Juntar com outro produto")}</div>` : ""}
           </div>`
         )
         .join("");
@@ -291,6 +289,13 @@
       if (!row) return;
       const index = Number(row.dataset.index);
       if (event.target.closest("[data-pick]")) openPicker(index);
+      if (event.target.closest("[data-juntar]")) juntarCom(oferta.itens[index]);
+      if (event.target.closest("[data-separar]")) {
+        const voltou = OC.juntar.separar(oferta.itens[index]);
+        renderItems();
+        redraw();
+        if (!voltou) toast("Separado. O nome foi digitado por você: confira se ainda está certo.");
+      }
       if (event.target.closest("[data-remove]") && oferta.itens.length > 1) {
         oferta.itens.splice(index, 1);
         renderItems();
@@ -325,7 +330,7 @@
       let linhas = [];
       let marcadas = new Set();
       let mexeu = false; // marcou/desmarcou à mão: corrigir o texto não pode desfazer a escolha
-      const escolhas = new Map(); // nome da linha → produto escolhido na dúvida (null = nenhum destes)
+      const escolhas = new Map(); // nome da linha → { produto, par } escolhidos na dúvida (produto null = nenhum destes)
       const temDuvida = (l) => !l.produto && l.opcoes.length > 0;
 
       /** Uma chave por linha ("manga kg#2" = a segunda igual), para reconhecer a linha depois de editar o texto. */
@@ -343,7 +348,7 @@
         const eram = new Set(antes.filter((_, i) => marcadas.has(i)));
         OC.state.listaTexto = text.value;
         linhas = OC.lista.parse(text.value).map((l) => {
-          if (escolhas.has(l.nome)) return { ...l, produto: escolhas.get(l.nome), opcoes: [] };
+          if (escolhas.has(l.nome)) return { ...l, ...escolhas.get(l.nome), opcoes: [] };
           return { ...l, ...OC.lista.achar(l.nome, data.produtos) };
         });
         const agora = chaves();
@@ -361,11 +366,12 @@
         quais = quais.filter((l, i) => quais.findIndex((x) => x.nome === l.nome) === i);
         OC.duvidas.open({
           linhas: quais.map((l) => ({ ...l, preco: l.preco ? OC.render.formatPreco(l.preco) : "" })),
-          onPronto(respostas) {
+          onPronto(respostas, pares) {
             respostas.forEach((produto, i) => {
               if (produto === undefined) return;
-              escolhas.set(quais[i].nome, produto);
-              linhas.filter((l) => l.nome === quais[i].nome).forEach((l) => Object.assign(l, { produto, opcoes: [] }));
+              const escolha = { produto, par: pares[i] };
+              escolhas.set(quais[i].nome, escolha);
+              linhas.filter((l) => l.nome === quais[i].nome).forEach((l) => Object.assign(l, escolha, { opcoes: [] }));
             });
             desenhar();
           },
@@ -382,9 +388,9 @@
                 const p = l.produto;
                 return `<label class="lista-row ${on ? "is-on" : ""} ${bloqueada ? "is-blocked" : ""}">
                   <input type="checkbox" data-i="${i}" ${on ? "checked" : ""} ${bloqueada ? "disabled" : ""} />
-                  <span class="lista-thumb checker">${p ? `<img src="${esc(p.imagem_url)}" alt="" crossorigin="anonymous" loading="lazy" />` : "?"}</span>
+                  <span class="lista-thumb checker">${p ? OC.juntar.miniatura(p.imagem_url, l.par && l.par.imagem_url) : "?"}</span>
                   <span class="lista-nome">
-                    <strong>${esc(p ? OC.lista.limparNome(p.nome) : l.nome)}</strong>
+                    <strong>${esc(p ? OC.juntar.nomes(p.nome, l.par && l.par.nome) : l.nome)}</strong>
                     ${
                       temDuvida(l)
                         ? `<button class="link-duvida" type="button" data-duvida="${i}">${l.opcoes.length > 1 ? `Qual destes ${l.opcoes.length}?` : "É o que está no banco?"} Clique para escolher</button>`
@@ -440,12 +446,14 @@
           .map((i) => {
             const l = linhas[i];
             const p = l.produto;
-            return {
+            const item = {
               produtoId: p ? p.id : null,
               imagemUrl: p ? p.imagem_url : "",
               nome: p ? OC.lista.limparNome(p.nome) : l.nome,
               preco: l.preco ? OC.render.formatPreco(l.preco) : "",
             };
+            if (p && l.par) OC.juntar.juntar(item, l.par);
+            return item;
           });
         oferta.offset = { x: 0, y: 0 };
         modal.close();
@@ -561,19 +569,39 @@
         produtos: data.produtos,
         categorias: data.categorias,
         selecionadoId: item.produtoId,
+        semId: item.par ? item.par.produtoId : null,
         nome: item.nome.trim(),
         onChoose(produto) {
           const anterior = data.produtos.find((p) => p.id === item.produtoId);
-          const eraDoBanco = anterior && item.nome.trim() === OC.lista.limparNome(anterior.nome);
-          item.produtoId = produto.id;
-          item.imagemUrl = produto.imagem_url;
-          // preenche o nome se estava vazio ou ainda era o nome do produto anterior
-          if (!item.nome.trim() || eraDoBanco) item.nome = OC.lista.limparNome(produto.nome);
+          OC.juntar.trocarPrimeiro(item, () => {
+            const eraDoBanco = anterior && item.nome.trim() === OC.lista.limparNome(anterior.nome);
+            item.produtoId = produto.id;
+            item.imagemUrl = produto.imagem_url;
+            // preenche o nome se estava vazio ou ainda era o nome do produto anterior
+            if (!item.nome.trim() || eraDoBanco) item.nome = OC.lista.limparNome(produto.nome);
+          });
           renderItems();
           redraw();
           const precoInput = el.items.querySelector(`.item-row[data-index="${index}"] [data-preco]`);
           if (precoInput && !item.preco) precoInput.focus();
         },
+      });
+    }
+
+    /** Escolhe o segundo produto do item: duas fotos, um nome e um preço só. */
+    function juntarCom(item) {
+      OC.juntar.escolher(item, data, async (produto) => {
+        OC.juntar.juntar(item, produto, data.produtos.find((p) => p.id === item.produtoId));
+        renderItems();
+        redraw();
+        const outro = oferta.itens.find((x) => x !== item && !x.par && x.produtoId === produto.id);
+        if (!outro) return;
+        const tirar = await OC.juntar.perguntarRepetido(item, outro, `no item ${oferta.itens.indexOf(outro) + 1} desta oferta`);
+        if (!tirar || !oferta.itens.includes(outro)) return;
+        if (!item.preco.trim()) item.preco = outro.preco;
+        oferta.itens.splice(oferta.itens.indexOf(outro), 1);
+        renderItems();
+        redraw();
       });
     }
 

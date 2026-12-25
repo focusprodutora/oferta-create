@@ -333,6 +333,16 @@ select.input, .field select { padding-right: 8px; }
 .item-thumb.is-empty { background: var(--surface-2); border-style: dashed; color: var(--muted-text); font-size: 0.72rem; font-weight: 600; }
 .item-thumb:hover { border-color: var(--brand-hi); }
 .item-row .preco { font-weight: 700; }
+.item-row:has(.item-par) { row-gap: 6px; }
+.item-row:has(.item-par) .item-thumb { grid-row: span 2; }
+.item-par, .lote-linha { display: flex; align-items: center; gap: 4px 10px; min-width: 0; }
+.item-par { grid-column: 2 / -1; font-size: 0.75rem; }
+.item-par small, .lote-linha small { font-size: 0.75rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-par .link-duvida, .lote-linha .link-duvida { flex: none; }
+.lote-linha [data-duvida] { flex: 0 1 auto; }
+/* duas fotos juntas na miniatura */
+.mini-par { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+span.mini-par img { flex: 0 1 auto; min-width: 0; max-width: 50%; max-height: 88%; }
 .add-item { margin-top: 10px; }
 .criar-preview { position: sticky; top: 96px; width: 360px; flex: none; display: flex; flex-direction: column; gap: 10px; }
 .preview-head { display: flex; align-items: center; justify-content: space-between; }
@@ -423,6 +433,7 @@ select.input, .field select { padding-right: 8px; }
 /* ---------- Qual é o produto? (dúvidas da lista) ---------- */
 .duvida { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 12px 12px; margin: 0; min-width: 0; }
 .duvida legend { padding: 0 6px; }
+.duvida-dois { margin: 0 0 8px; color: var(--brand-hi); font-weight: 600; }
 .duvida-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; padding: 3px; }
 .duvida-nenhum { display: grid; place-items: center; min-height: 80px; color: var(--muted-text); }
 .duvida-acoes { position: sticky; bottom: 0; z-index: 1; margin: 0 -22px -22px; padding: 14px 22px; background: var(--surface); border-top: 1px solid var(--line); }
@@ -629,6 +640,7 @@ body:has(.lote-bar) .toast { bottom: 92px; }
   .item-row .item-thumb { width: 56px; height: 56px; grid-row: span 2; font-size: 0.68rem; }
   .item-row .preco { grid-column: 2; grid-row: 2; }
   .item-row [data-remove] { grid-column: 3; grid-row: 1; }
+  .item-row:has(.item-par) .item-thumb { grid-row: span 3; }
   .form-row { gap: 10px; }
   .form-row .field { min-width: 0; }
   .form-row .qty { width: 140px; }

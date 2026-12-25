@@ -62,10 +62,9 @@
       it.nomeLista = l.nome;
       if (!it.precoEditado) it.preco = l.preco ? OC.render.formatPreco(l.preco) : "";
       if (it.manual) {
-        // foto escolhida à mão: só confere se o produto ainda existe
-        const p = produtos.find((x) => x.id === it.produtoId);
-        if (p) it.imagemUrl = p.imagem_url;
-        else Object.assign(it, { manual: false, produtoId: null, imagemUrl: "" });
+        // foto escolhida à mão (ou produtos juntos): só confere se ainda existem no banco
+        OC.juntar.conferir(it, produtos);
+        if (!it.produtoId) it.manual = false;
       }
       if (!it.manual) {
         const r = OC.lista.achar(l.nome, produtos);
@@ -76,9 +75,13 @@
       if (!it.nomeEditado) {
         const p = (!it.manual || it.nomeDoBanco) && it.produtoId && produtos.find((x) => x.id === it.produtoId);
         it.nome = p ? OC.lista.limparNome(p.nome) : l.nome;
+        if (it.par) OC.juntar.renomear(it);
       }
       return it;
     });
+    // linha que foi para dentro de outra: volta a ser comum se a outra saiu da lista ou se separou
+    const juntas = new Set(lote.itens.filter((it) => it.par).map((it) => it.key));
+    lote.itens.filter((it) => !juntas.has(it.juntoEm)).forEach((it) => delete it.juntoEm);
     const validas = new Set(lote.itens.map((it) => it.key));
     lote.ofertas.forEach((o) => (o.keys = o.keys.filter((k) => validas.has(k))));
     // Distribui sozinho quando: não há oferta com produto; a lista mudou e o usuário ainda não
@@ -92,12 +95,15 @@
     if (lote.ativa >= lote.ofertas.length) lote.ativa = Math.max(0, lote.ofertas.length - 1);
   }
 
+  /** As linhas da lista, menos as que foram juntadas em outra. */
+  const soltos = (lote) => lote.itens.filter((it) => !it.juntoEm).map((it) => it.key);
+
   /**
    * Divide os itens, na ordem da lista, em ofertas de até `tamanho`. Sozinho, equilibra (7 de 3 → 3+2+2);
    * se o usuário clicou em "N em N" (lote.exato), enche cada oferta e a sobra fica na última (7 de 6 → 6+1).
    */
   function distribuir(lote, tamanho) {
-    const keys = lote.itens.map((it) => it.key);
+    const keys = soltos(lote);
     const qtd = Math.max(1, Math.ceil(keys.length / tamanho));
     const base = Math.floor(keys.length / qtd);
     const extra = keys.length % qtd;
@@ -117,7 +123,7 @@
   /** Itens que a oferta i pode usar: os dela, os das ofertas seguintes e os que estão fora. */
   function disponiveis(lote, i) {
     const usados = new Set(lote.ofertas.flatMap((o) => o.keys));
-    return [...lote.ofertas.slice(i).flatMap((o) => o.keys), ...lote.itens.map((it) => it.key).filter((k) => !usados.has(k))];
+    return [...lote.ofertas.slice(i).flatMap((o) => o.keys), ...soltos(lote).filter((k) => !usados.has(k))];
   }
 
   /**
@@ -282,6 +288,7 @@
           imagemUrl: it.imagemUrl,
           nome: it.nome,
           preco: it.preco,
+          par: it.par ? { produtoId: it.par.produtoId, imagemUrl: it.par.imagemUrl, nome: it.par.nome } : undefined,
         })),
       };
     }
@@ -361,6 +368,10 @@
                 ? `<button class="link-duvida" type="button" data-duvida>${it.opcoes.length > 1 ? `Qual destes ${it.opcoes.length}?` : "É o que está no banco?"} Clique para escolher</button>`
                 : !it.imagemUrl
                 ? `<small class="lista-warn">Sem foto: clique na imagem para escolher</small>`
+                : it.juntoEm
+                ? `<small class="muted">Já está junto com “${esc(itemPorKey(it.juntoEm).nomeLista)}”</small>`
+                : it.par
+                ? ""
                 : it.manual
                 ? `<small class="muted">Foto escolhida: ${esc(p ? p.nome : "")}</small>`
                 : `<small class="muted">Achado no banco: ${esc(p ? OC.lista.limparNome(p.nome) : "")}</small>`;
@@ -369,11 +380,11 @@
                    data-key="${esc(it.key)}" ${o >= 0 ? `style="--of:${cor(o)}"` : ""}>
                 <span class="lote-badge" title="${o >= 0 ? `Na oferta ${o + 1}` : "Fora das ofertas"}">${o >= 0 ? o + 1 : "–"}</span>
                 <button class="item-thumb checker ${it.imagemUrl ? "" : "is-empty"}" type="button" data-pick title="Escolher foto">
-                  ${it.imagemUrl ? `<img src="${esc(it.imagemUrl)}" alt="" crossorigin="anonymous" loading="lazy" />` : `<span>+ Foto</span>`}
+                  ${it.imagemUrl ? OC.juntar.miniatura(it.imagemUrl, it.par && it.par.imagemUrl) : `<span>+ Foto</span>`}
                 </button>
                 <span class="lote-item-info">
                   <input class="input input-sm" type="text" data-nome value="${esc(it.nome)}" aria-label="Nome na arte" />
-                  ${info}
+                  <span class="lote-linha">${info}${it.juntoEm ? "" : OC.juntar.botoes(it)}</span>
                 </span>
                 <input class="input input-sm preco" type="text" inputmode="decimal" data-preco value="${esc(it.preco)}" placeholder="R$ 0,00" aria-label="Preço" />
               </div>`;
@@ -406,6 +417,7 @@
           origem.fixa = true;
         }
         alvo.keys.push(key);
+        delete itemPorKey(key).juntoEm; // a pessoa quer a linha de volta, sozinha
       }
       alvo.fixa = true;
       lote.ajustado = true;
@@ -420,6 +432,8 @@
       const it = itemPorKey(row.dataset.key);
       if (event.target.closest("[data-duvida]")) return perguntar([it]);
       if (event.target.closest("[data-pick]")) return temDuvida(it) ? perguntar([it]) : escolherFoto(it);
+      if (event.target.closest("[data-juntar]")) return juntarCom(it);
+      if (event.target.closest("[data-separar]")) return separar(it);
       if (event.target.closest("input")) return;
       alternar(it.key);
     });
@@ -463,19 +477,17 @@
           preco: it.preco,
           opcoes: it.opcoes.map((id) => data.produtos.find((p) => p.id === id)).filter(Boolean),
         })),
-        onPronto(respostas) {
+        onPronto(respostas, pares) {
           respostas.forEach((produto, i) => {
             if (produto === undefined) return;
             lote.itens.filter((it) => it.nomeLista === itens[i].nomeLista && temDuvida(it)).forEach((it) => {
               if (produto) Object.assign(it, { produtoId: produto.id, imagemUrl: produto.imagem_url, manual: true, nomeDoBanco: true });
               else it.nenhum = true;
+              if (produto && pares[i]) OC.juntar.juntar(it, pares[i]);
               invalidos.delete(it.key);
             });
           });
-          relerLista(lote, data.produtos);
-          renderItens();
-          renderOfertas();
-          mudou();
+          relerTudo();
         },
       });
     }
@@ -483,24 +495,73 @@
       if (event.target.closest("[data-duvidas]")) perguntar(lote.itens.filter(temDuvida));
     });
 
-    function escolherFoto(it) {
+    /** Uma linha mudou de produto: confere a lista (um produto novo pode servir para outras) e redesenha. */
+    function relerTudo() {
+      relerLista(lote, data.produtos);
+      renderItens();
+      renderOfertas();
+      mudou();
+    }
+
+    /** Escolhe o segundo produto da linha: duas fotos, um nome e um preço só. */
+    function juntarCom({ key }) {
+      OC.juntar.escolher(itemPorKey(key), data, async (produto) => {
+        let it = itemPorKey(key);
+        if (!it) return; // a linha saiu da lista
+        const auto = !it.manual;
+        OC.juntar.juntar(it, produto, produtoDe(it));
+        it.par.auto = auto; // ao separar, a linha volta a procurar sozinha no banco
+        if (auto) Object.assign(it, { manual: true, nomeDoBanco: true });
+        relerTudo();
+
+        it = itemPorKey(key);
+        const outra = lote.itens.find((x) => x.key !== key && !x.par && !x.juntoEm && x.produtoId === produto.id);
+        if (!outra) return;
+        const o = ofertaDe(outra.key);
+        if (!(await OC.juntar.perguntarRepetido(it, outra, o < 0 ? "em outra linha da lista" : `na Oferta ${o + 1}`))) return;
+        it = itemPorKey(key);
+        const linha = itemPorKey(outra.key);
+        if (!it || !it.par || !linha) return;
+        if (!it.preco.trim()) Object.assign(it, { preco: linha.preco, precoEditado: true });
+        linha.juntoEm = key;
+        const origem = lote.ofertas.find((x) => x.keys.includes(linha.key));
+        if (origem) {
+          origem.keys = origem.keys.filter((k) => k !== linha.key);
+          origem.fixa = true;
+          lote.ajustado = true;
+        }
+        relerTudo();
+      });
+    }
+
+    function separar(it) {
+      const { auto } = it.par;
+      const devolvidas = lote.itens.filter((x) => x.juntoEm === it.key);
+      const voltou = OC.juntar.separar(it);
+      if (auto) Object.assign(it, { manual: false, nomeDoBanco: false });
+      relerTudo();
+      if (devolvidas.length) toast(`Separado. “${devolvidas[0].nome}” está fora das ofertas: clique nele para pôr de volta.`);
+      else if (!voltou) toast("Separado. O nome foi digitado por você: confira se ainda está certo.");
+    }
+
+    function escolherFoto({ key }) {
+      let it = itemPorKey(key);
       OC.picker.open({
         produtos: data.produtos,
         categorias: data.categorias,
         selecionadoId: it.produtoId,
+        semId: it.par ? it.par.produtoId : null,
         nome: it.nomeLista,
         onChoose(produto) {
+          it = itemPorKey(key); // a lista pode ter sido relida com a janela aberta
+          if (!it) return;
           it.produtoId = produto.id;
           it.imagemUrl = produto.imagem_url;
           it.manual = true;
           it.nomeDoBanco = false;
-          if (!it.nomeEditado) it.nome = it.nomeLista;
+          if (it.par) it.par.auto = false;
           invalidos.delete(it.key);
-          // um produto novo no banco pode servir para outras linhas da lista
-          relerLista(lote, data.produtos);
-          renderItens();
-          renderOfertas();
-          mudou();
+          relerTudo();
         },
       });
     }
@@ -686,7 +747,7 @@
 
     function atualizarStatus() {
       const prontas = lote.ofertas.filter((o) => o.keys.length).length;
-      const fora = lote.itens.filter((it) => ofertaDe(it.key) < 0).length;
+      const fora = lote.itens.filter((it) => !it.juntoEm && ofertaDe(it.key) < 0).length;
       const usados = lote.itens.filter((it) => ofertaDe(it.key) >= 0);
       const duvidas = usados.filter(temDuvida).length;
       const semFoto = usados.filter((it) => !it.imagemUrl).length - duvidas;

@@ -102,7 +102,7 @@
     while (abertos.length) abertos[abertos.length - 1].close();
   }
 
-  function confirmDialog(message, { confirmText = "Confirmar", danger = false } = {}) {
+  function confirmDialog(message, { confirmText = "Confirmar", cancelText = "Cancelar", danger = false } = {}) {
     return new Promise((resolve) => {
       let answered = false;
       const modal = openModal({
@@ -110,7 +110,7 @@
         body: `
           <p>${escapeHtml(message)}</p>
           <div class="modal-actions">
-            <button class="btn btn-ghost" type="button" data-close>Cancelar</button>
+            <button class="btn btn-ghost" type="button" data-close>${escapeHtml(cancelText)}</button>
             <button class="btn ${danger ? "btn-danger" : "btn-primary"}" type="button" data-ok>${escapeHtml(confirmText)}</button>
           </div>`,
         onClose: () => {
